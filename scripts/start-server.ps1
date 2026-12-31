@@ -4,6 +4,13 @@
     [string]$DataDir = $(if ($env:EASY_DEVOPS_DATA_DIR) { $env:EASY_DEVOPS_DATA_DIR } else { "" }),
     [string]$InternalUrl = $(if ($env:EASY_DEVOPS_INTERNAL_URL) { $env:EASY_DEVOPS_INTERNAL_URL } else { "" }),
     [string]$ExternalUrl = $(if ($env:EASY_DEVOPS_EXTERNAL_URL) { $env:EASY_DEVOPS_EXTERNAL_URL } else { "" }),
+    [string]$DbDriver = $(if ($env:EASY_DEVOPS_DB_DRIVER) { $env:EASY_DEVOPS_DB_DRIVER } else { "" }),
+    [string]$DbDsn = $(if ($env:EASY_DEVOPS_DB_DSN) { $env:EASY_DEVOPS_DB_DSN } else { "" }),
+    [string]$DbHost = $(if ($env:EASY_DEVOPS_DB_HOST) { $env:EASY_DEVOPS_DB_HOST } else { "" }),
+    [int]$DbPort = $(if ($env:EASY_DEVOPS_DB_PORT) { [int]$env:EASY_DEVOPS_DB_PORT } else { 0 }),
+    [string]$DbUser = $(if ($env:EASY_DEVOPS_DB_USER) { $env:EASY_DEVOPS_DB_USER } else { "" }),
+    [string]$DbPassword = $(if ($env:EASY_DEVOPS_DB_PASSWORD) { $env:EASY_DEVOPS_DB_PASSWORD } else { "" }),
+    [string]$DbName = $(if ($env:EASY_DEVOPS_DB_NAME) { $env:EASY_DEVOPS_DB_NAME } else { "" }),
     [switch]$Background,
     [switch]$Stop,
     [switch]$Status,
@@ -91,6 +98,13 @@ if (-not (Test-Path $DataDir)) {
 $serverArgs = @("--host", $HostAddr, "--port", "$Port", "--data-dir", $DataDir)
 if ($InternalUrl) { $serverArgs += @("--internal-url", $InternalUrl) }
 if ($ExternalUrl) { $serverArgs += @("--external-url", $ExternalUrl) }
+if ($DbDriver) { $serverArgs += @("--db-driver", $DbDriver) }
+if ($DbDsn) { $serverArgs += @("--db-dsn", $DbDsn) }
+if ($DbHost) { $serverArgs += @("--db-host", $DbHost) }
+if ($DbPort -gt 0) { $serverArgs += @("--db-port", "$DbPort") }
+if ($DbUser) { $serverArgs += @("--db-user", $DbUser) }
+if ($DbPassword) { $serverArgs += @("--db-password", $DbPassword) }
+if ($DbName) { $serverArgs += @("--db-name", $DbName) }
 if ($ExtraArgs) { $serverArgs += $ExtraArgs }
 
 if ($InstallService) {
@@ -133,6 +147,7 @@ Write-Host "  Easy-DevOps 中控服务启动"
 Write-Host "  程序: $Bin"
 Write-Host "  监听: http://$HostAddr`:$Port"
 Write-Host "  数据: $DataDir"
+if ($DbDriver) { Write-Host "  数据库: $DbDriver" }
 if ($InternalUrl) { Write-Host "  内网地址: $InternalUrl" }
 if ($ExternalUrl) { Write-Host "  外网地址: $ExternalUrl" }
 Write-Host "========================================================"

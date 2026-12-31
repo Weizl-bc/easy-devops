@@ -149,6 +149,31 @@ curl -X POST "https://deploy.example.com/api/v1/trigger/<JOB_ID>" \
   -d '{"params": {"VERSION": "v1.2.3"}, "wait": true, "wait_sec": 120}'
 ```
 
+## 数据库配置（SQLite / MySQL）
+
+默认使用零依赖 **SQLite**（保存在 `<data-dir>/data.db`）。也可在启动时切换到 **MySQL**（若目标库不存在且账号有建库权限，会自动创建 `utf8mb4` 数据库并完成全部表结构迁移）：
+
+```bash
+# 方式 1：分项参数（Linux / macOS / Windows 通用）
+./bin/easy-devops server --port 8080 \
+  --db-driver mysql \
+  --db-host 127.0.0.1 --db-port 3306 \
+  --db-user root --db-password 'your-password' \
+  --db-name easy_devops
+
+# 方式 2：使用 mysql:// URL 或原生 Go DSN（会自动识别为 mysql 驱动）
+./bin/easy-devops server --port 8080 \
+  --db-dsn "mysql://root:your-password@127.0.0.1:3306/easy_devops"
+
+# 方式 3：通过启动脚本传入
+./scripts/start-server.sh -d --port 8080 --db-driver mysql --db-host 127.0.0.1 --db-user root --db-password 'your-password' --db-name easy_devops
+```
+
+```powershell
+# Windows PowerShell 使用 MySQL
+.\scripts\start-server.ps1 -Port 8080 -DbDriver mysql -DbHost 127.0.0.1 -DbUser root -DbPassword 'your-password' -DbName easy_devops
+```
+
 ## 前端技术栈
 
 采用 **Vue 3 (`<script setup lang="ts">`) + TypeScript + Naive UI + Vite**，全站组件化构建（**未使用 Ant Design**），按需 Tree-Shaking 后通过 Go `//go:embed` 直接嵌入后端单二进制。

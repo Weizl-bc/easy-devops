@@ -187,6 +187,7 @@ func (h *Hub) DispatchToAgent(ctx context.Context, nodeID, executionID, nodeExec
 		WorkDir:     req.WorkDir,
 		Env:         req.Env,
 		TimeoutSec:  req.TimeoutSec,
+		Detached:    req.Detached,
 	})
 	if err != nil {
 		ac.tasksMu.Lock()

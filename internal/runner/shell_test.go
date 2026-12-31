@@ -2,7 +2,10 @@ package runner
 
 import (
 	"context"
+	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -52,5 +55,52 @@ func TestRedactor(t *testing.T) {
 	}
 	if out != "token=*** other=*** short=ab" {
 		t.Fatalf("unexpected redacted output: %q", out)
+	}
+}
+
+func TestRunLocalDetached(t *testing.T) {
+	// 1. Long-running command returns immediately with PID and log path
+	var buf strings.Builder
+	start := time.Now()
+	res := RunLocal(context.Background(), ExecRequest{
+		Shell:    "sh",
+		Script:   "echo detached-started; sleep 5",
+		Detached: true,
+	}, func(_, text string) {
+		buf.WriteString(text)
+	})
+	elapsed := time.Since(start)
+	if res.ExitCode != 0 || res.Error != "" {
+		t.Fatalf("expected detached start success, got %+v out=%q", res, buf.String())
+	}
+	if elapsed > 1500*time.Millisecond {
+		t.Fatalf("detached command blocked too long: %s", elapsed)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "PID:") || !strings.Contains(out, "detached-started") {
+		t.Fatalf("unexpected detached output: %q", out)
+	}
+	// Clean up spawned sleep process group
+	re := regexp.MustCompile(`PID:\s*(\d+)`)
+	if m := re.FindStringSubmatch(out); len(m) == 2 {
+		if pid, err := strconv.Atoi(m[1]); err == nil && pid > 0 {
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+		}
+	}
+
+	// 2. Immediate failure within 350ms is captured with real exit code and output
+	var failBuf strings.Builder
+	failRes := RunLocal(context.Background(), ExecRequest{
+		Shell:    "sh",
+		Script:   "echo boom; exit 3",
+		Detached: true,
+	}, func(_, text string) {
+		failBuf.WriteString(text)
+	})
+	if failRes.ExitCode != 3 {
+		t.Fatalf("expected exit code 3, got %+v out=%q", failRes, failBuf.String())
+	}
+	if !strings.Contains(failBuf.String(), "boom") {
+		t.Fatalf("expected failure log 'boom', got %q", failBuf.String())
 	}
 }

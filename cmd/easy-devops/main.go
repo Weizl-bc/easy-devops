@@ -76,6 +76,13 @@ func runServer(args []string) {
 	fs.StringVar(&cfg.InternalURL, "internal-url", cfg.InternalURL, "中控内网地址 (用于 Agent 接入与内网产物下载)")
 	fs.StringVar(&cfg.SecretKey, "secret-key", cfg.SecretKey, "可选主加密密钥 (默认自动生成并持久化)")
 	fs.Int64Var(&cfg.MaxUploadMB, "max-upload-mb", cfg.MaxUploadMB, "单文件上传大小上限 (MB)")
+	fs.StringVar(&cfg.DBDriver, "db-driver", cfg.DBDriver, "数据库类型: sqlite (默认) | mysql")
+	fs.StringVar(&cfg.DBDSN, "db-dsn", cfg.DBDSN, "数据库连接串 (MySQL 支持 Go DSN 或 mysql:// URL)")
+	fs.StringVar(&cfg.DBHost, "db-host", cfg.DBHost, "MySQL 主机地址")
+	fs.IntVar(&cfg.DBPort, "db-port", cfg.DBPort, "MySQL 端口")
+	fs.StringVar(&cfg.DBUser, "db-user", cfg.DBUser, "MySQL 用户名")
+	fs.StringVar(&cfg.DBPassword, "db-password", cfg.DBPassword, "MySQL 密码")
+	fs.StringVar(&cfg.DBName, "db-name", cfg.DBName, "MySQL 数据库名")
 	_ = fs.Parse(args)
 
 	srv, err := server.New(cfg)

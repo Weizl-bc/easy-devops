@@ -14,6 +14,12 @@ func configureProcAttr(cmd *exec.Cmd) {
 	}
 }
 
+func configureDetachedProcAttr(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		Setsid: true,
+	}
+}
+
 func killProcessTree(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Process == nil {
 		return

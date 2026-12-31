@@ -23,6 +23,7 @@ type ExecRequest struct {
 	WorkDir    string
 	Env        map[string]string
 	TimeoutSec int
+	Detached   bool
 }
 
 type ExecResult struct {
@@ -152,6 +153,10 @@ func RunLocal(parentCtx context.Context, req ExecRequest, onOutput func(stream, 
 		if !strings.HasSuffix(content, "\n") {
 			content += "\n"
 		}
+	}
+
+	if req.Detached {
+		return runLocalDetached(req, shellName, shellBin, ext, content, onOutput)
 	}
 
 	tmpDir := os.TempDir()
@@ -302,4 +307,132 @@ func RunLocal(parentCtx context.Context, req ExecRequest, onOutput func(stream, 
 	}
 	res.ExitCode = 0
 	return res
+}
+
+func cleanupOldDetachedFiles(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-24 * time.Hour)
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if info.ModTime().Before(cutoff) {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
+func runLocalDetached(req ExecRequest, shellName, shellBin, ext, content string, onOutput func(stream, text string)) ExecResult {
+	detachedDir := filepath.Join(os.TempDir(), "easy-devops-detached")
+	if err := os.MkdirAll(detachedDir, 0o755); err != nil {
+		return ExecResult{Shell: shellName, ExitCode: -1, Error: fmt.Sprintf("create detached dir: %v", err)}
+	}
+	cleanupOldDetachedFiles(detachedDir)
+
+	stamp := fmt.Sprintf("%d-%d", time.Now().UnixNano(), os.Getpid())
+	scriptPath := filepath.Join(detachedDir, "bg-"+stamp+ext)
+	logPath := filepath.Join(detachedDir, "bg-"+stamp+".log")
+
+	if err := os.WriteFile(scriptPath, []byte(content), 0o700); err != nil {
+		return ExecResult{Shell: shellName, ExitCode: -1, Error: fmt.Sprintf("write detached script: %v", err)}
+	}
+
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		_ = os.Remove(scriptPath)
+		return ExecResult{Shell: shellName, ExitCode: -1, Error: fmt.Sprintf("create detached log: %v", err)}
+	}
+
+	var args []string
+	switch shellName {
+	case "cmd":
+		args = []string{"/D", "/C", scriptPath}
+	case "powershell", "pwsh":
+		args = []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath}
+	default:
+		args = []string{scriptPath}
+	}
+
+	cmd := exec.Command(shellBin, args...)
+	configureDetachedProcAttr(cmd)
+
+	if wd := strings.TrimSpace(req.WorkDir); wd != "" {
+		absWD, err := filepath.Abs(wd)
+		if err == nil {
+			wd = absWD
+		}
+		if info, err := os.Stat(wd); err != nil || !info.IsDir() {
+			_ = logFile.Close()
+			_ = os.Remove(scriptPath)
+			_ = os.Remove(logPath)
+			return ExecResult{Shell: shellName, ExitCode: -1, Error: fmt.Sprintf("work_dir does not exist or is not a directory: %s", req.WorkDir)}
+		}
+		cmd.Dir = wd
+	}
+
+	env := os.Environ()
+	for k, v := range req.Env {
+		if strings.TrimSpace(k) != "" {
+			env = append(env, k+"="+v)
+		}
+	}
+	cmd.Env = env
+	cmd.Stdin = nil
+	cmd.Stdout = logFile
+	cmd.Stderr = logFile
+
+	if err := cmd.Start(); err != nil {
+		_ = logFile.Close()
+		_ = os.Remove(scriptPath)
+		return ExecResult{Shell: shellName, ExitCode: -1, Error: fmt.Sprintf("start detached %s: %v", shellBin, err)}
+	}
+	pid := cmd.Process.Pid
+	_ = logFile.Close()
+
+	// Reap child in background to avoid Unix zombie processes without blocking execution return.
+	waitErrCh := make(chan error, 1)
+	go func() {
+		waitErrCh <- cmd.Wait()
+	}()
+
+	emitLog := func() {
+		if onOutput == nil {
+			return
+		}
+		if raw, err := os.ReadFile(logPath); err == nil && len(raw) > 0 {
+			if len(raw) > 64*1024 {
+				raw = raw[len(raw)-64*1024:]
+			}
+			onOutput("stdout", decodeOutput(raw))
+		}
+	}
+
+	select {
+	case waitErr := <-waitErrCh:
+		emitLog()
+		if waitErr != nil {
+			var exitErr *exec.ExitError
+			if errors.As(waitErr, &exitErr) {
+				return ExecResult{Shell: shellName, ExitCode: exitErr.ExitCode()}
+			}
+			return ExecResult{Shell: shellName, ExitCode: -1, Error: waitErr.Error()}
+		}
+		if onOutput != nil {
+			onOutput("system", fmt.Sprintf("[easy-devops] 后台脱离模式脚本已执行完成 | PID: %d | 日志: %s\n", pid, logPath))
+		}
+		return ExecResult{Shell: shellName, ExitCode: 0}
+	case <-time.After(350 * time.Millisecond):
+		emitLog()
+		if onOutput != nil {
+			onOutput("system", fmt.Sprintf("[easy-devops] 后台脱离模式已启动 | PID: %d | 本机后台日志: %s\n", pid, logPath))
+		}
+		return ExecResult{Shell: shellName, ExitCode: 0}
+	}
 }

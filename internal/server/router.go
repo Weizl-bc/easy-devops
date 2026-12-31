@@ -85,7 +85,7 @@ func (s *Server) Start(ctx context.Context) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("[server] Easy-DevOps %s listening on http://%s (data: %s)", version.Version, addr, s.cfg.DataDir)
+		log.Printf("[server] Easy-DevOps %s listening on http://%s (db: %s, data: %s)", version.Version, addr, s.store.Summary(), s.cfg.DataDir)
 		if err := s.httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -197,9 +197,10 @@ func (s *Server) registerRoutes() {
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":  "ok",
-		"version": version.Version,
-		"time":    time.Now().UTC().Format(time.RFC3339),
+		"status":    "ok",
+		"version":   version.Version,
+		"db_driver": s.store.Driver(),
+		"time":      time.Now().UTC().Format(time.RFC3339),
 	})
 }
 

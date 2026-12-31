@@ -265,18 +265,23 @@ const chColumns: DataTableColumns<NotificationChannel> = [
   <NTabs type="line" animated>
     <NTabPane name="general" tab="基础与存储策略">
       <NSpace vertical :size="16">
-        <NGrid :cols="3" :x-gap="16">
-          <NGi>
+        <NGrid :cols="4" :x-gap="16" responsive="screen" item-responsive>
+          <NGi span="4 m:2 l:1">
+            <NCard size="small">
+              <NStatistic label="当前数据库引擎" :value="settings.db_driver === 'mysql' ? 'MySQL' : 'SQLite'" />
+            </NCard>
+          </NGi>
+          <NGi span="4 m:2 l:1">
             <NCard size="small">
               <NStatistic label="当前日志占用空间" :value="formatBytes(settings.log_used_bytes)" />
             </NCard>
           </NGi>
-          <NGi>
+          <NGi span="4 m:2 l:1">
             <NCard size="small">
               <NStatistic label="当前产物占用空间" :value="formatBytes(settings.artifact_used_bytes)" />
             </NCard>
           </NGi>
-          <NGi>
+          <NGi span="4 m:2 l:1">
             <NCard size="small">
               <NStatistic label="托管产物文件数" :value="settings.artifact_file_count ?? 0" />
             </NCard>

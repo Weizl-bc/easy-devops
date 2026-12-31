@@ -34,6 +34,7 @@ type ExecStartPayload struct {
 	WorkDir     string            `json:"work_dir"`
 	Env         map[string]string `json:"env"`
 	TimeoutSec  int               `json:"timeout_sec"`
+	Detached    bool              `json:"detached,omitempty"`
 }
 
 type ExecOutputPayload struct {

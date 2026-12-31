@@ -55,6 +55,7 @@ const form = reactive<JobUpsertPayload>({
   strategy: 'parallel',
   fail_fast: false,
   allow_concurrent: false,
+  detached: false,
   timeout_sec: 600,
   work_dir: '',
   shell_override: '',
@@ -137,6 +138,7 @@ onMounted(async () => {
         strategy: j.strategy || 'parallel',
         fail_fast: j.fail_fast,
         allow_concurrent: j.allow_concurrent,
+        detached: !!j.detached,
         timeout_sec: j.timeout_sec || 600,
         work_dir: j.work_dir || '',
         shell_override: j.shell_override || '',
@@ -300,7 +302,7 @@ async function onSave() {
                 </NFormItem>
               </NGi>
             </NGrid>
-            <NSpace :size="24">
+            <NSpace :size="24" wrap>
               <NSpace align="center" :size="8">
                 <NSwitch v-model:value="form.fail_fast" />
                 <NText>失败即停 (Fail-Fast)</NText>
@@ -309,7 +311,14 @@ async function onSave() {
                 <NSwitch v-model:value="form.allow_concurrent" />
                 <NText>允许同一任务并发执行</NText>
               </NSpace>
+              <NSpace align="center" :size="8">
+                <NSwitch v-model:value="form.detached" />
+                <NText>后台脱离执行（拉起常驻项目）</NText>
+              </NSpace>
             </NSpace>
+            <NAlert v-if="form.detached" type="info" :show-icon="true" style="margin-top: 12px">
+              开启后脚本将在目标机独立会话后台启动（无需手写 <code>nohup ... &amp;</code> 或 <code>Start-Process</code>），可直接写 <code>npm run dev</code>、<code>java -jar</code>、<code>python app.py</code> 等常驻命令，不阻塞等待退出，也不会随任务超时或 Agent 断连而终止。
+            </NAlert>
           </NCard>
 
           <!-- V2 中控前置准备步骤 -->

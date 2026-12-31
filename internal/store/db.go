@@ -13,6 +13,7 @@ import (
 	"github.com/Weizl-bc/easy-devops/internal/config"
 	"github.com/Weizl-bc/easy-devops/internal/crypto"
 	"github.com/Weizl-bc/easy-devops/internal/model"
+	"github.com/go-sql-driver/mysql"
 	_ "modernc.org/sqlite"
 )
 
@@ -20,6 +21,8 @@ var ErrNotFound = errors.New("not found")
 
 type Store struct {
 	db        *sql.DB
+	driver    string
+	dbSummary string
 	encKey    []byte
 	jwtSecret []byte
 	cfg       config.ServerConfig
@@ -29,33 +32,128 @@ func Open(cfg config.ServerConfig) (*Store, error) {
 	if err := cfg.EnsureDirs(); err != nil {
 		return nil, fmt.Errorf("ensure dirs: %w", err)
 	}
-	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)", filepath.ToSlash(cfg.DBPath()))
-	db, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		return nil, fmt.Errorf("open sqlite: %w", err)
+
+	driver := cfg.EffectiveDBDriver()
+	var (
+		db      *sql.DB
+		summary string
+		err     error
+	)
+
+	switch driver {
+	case "sqlite":
+		dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)", filepath.ToSlash(cfg.DBPath()))
+		db, err = sql.Open("sqlite", dsn)
+		if err != nil {
+			return nil, fmt.Errorf("open sqlite: %w", err)
+		}
+		// Single connection eliminates SQLITE_BUSY write contention completely while staying fast.
+		db.SetMaxOpenConns(1)
+		db.SetMaxIdleConns(1)
+		db.SetConnMaxLifetime(0)
+		summary = "sqlite (" + cfg.DBPath() + ")"
+
+	case "mysql":
+		dsn, dbName, safeSummary, dsnErr := cfg.BuildMySQLDSN()
+		if dsnErr != nil {
+			return nil, dsnErr
+		}
+		summary = safeSummary
+		db, err = openMySQLWithAutoCreate(dsn, dbName)
+		if err != nil {
+			return nil, err
+		}
+		db.SetMaxOpenConns(25)
+		db.SetMaxIdleConns(10)
+		db.SetConnMaxLifetime(5 * time.Minute)
+
+	default:
+		return nil, fmt.Errorf("unsupported db driver %q (expected sqlite or mysql)", driver)
 	}
-	// Single connection eliminates SQLITE_BUSY write contention completely while staying fast.
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
-	db.SetConnMaxLifetime(0)
 
 	s := &Store{
-		db:  db,
-		cfg: cfg,
+		db:        db,
+		driver:    driver,
+		dbSummary: summary,
+		cfg:       cfg,
 	}
 	if err := s.migrate(); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
+		return nil, fmt.Errorf("migrate (%s): %w", driver, err)
 	}
 	if err := s.bootstrap(); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("bootstrap: %w", err)
+		return nil, fmt.Errorf("bootstrap (%s): %w", driver, err)
 	}
 	return s, nil
 }
 
+func openMySQLWithAutoCreate(dsn, dbName string) (*sql.DB, error) {
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("open mysql: %w", err)
+	}
+	err = db.Ping()
+	if err == nil {
+		return db, nil
+	}
+
+	// If database does not exist yet (MySQL Error 1049), try creating it automatically.
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) && mysqlErr.Number == 1049 && dbName != "" && isSafeIdentifier(dbName) {
+		_ = db.Close()
+		parsed, parseErr := mysql.ParseDSN(dsn)
+		if parseErr != nil {
+			return nil, fmt.Errorf("mysql ping failed: %w", err)
+		}
+		parsed.DBName = ""
+		adminDB, openErr := sql.Open("mysql", parsed.FormatDSN())
+		if openErr != nil {
+			return nil, fmt.Errorf("mysql ping failed: %w", err)
+		}
+		createSQL := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", dbName)
+		_, execErr := adminDB.Exec(createSQL)
+		_ = adminDB.Close()
+		if execErr != nil {
+			return nil, fmt.Errorf("mysql database %q does not exist and auto-create failed: %w (original: %v)", dbName, execErr, err)
+		}
+		db, err = sql.Open("mysql", dsn)
+		if err != nil {
+			return nil, fmt.Errorf("reopen mysql: %w", err)
+		}
+		if pingErr := db.Ping(); pingErr != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("mysql ping after create failed: %w", pingErr)
+		}
+		return db, nil
+	}
+
+	_ = db.Close()
+	return nil, fmt.Errorf("mysql ping failed: %w", err)
+}
+
+func isSafeIdentifier(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Store) Close() error {
 	return s.db.Close()
+}
+
+func (s *Store) Driver() string {
+	return s.driver
+}
+
+func (s *Store) Summary() string {
+	return s.dbSummary
 }
 
 func (s *Store) JWTSecret() []byte {
@@ -67,6 +165,13 @@ func (s *Store) EncKey() []byte {
 }
 
 func (s *Store) migrate() error {
+	if s.driver == "mysql" {
+		return s.migrateMySQL()
+	}
+	return s.migrateSQLite()
+}
+
+func (s *Store) migrateSQLite() error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS users (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,7 +181,7 @@ func (s *Store) migrate() error {
 			updated_at TEXT NOT NULL
 		);`,
 		`CREATE TABLE IF NOT EXISTS settings (
-			key TEXT PRIMARY KEY,
+			` + "`key`" + ` TEXT PRIMARY KEY,
 			value TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		);`,
@@ -113,6 +218,7 @@ func (s *Store) migrate() error {
 			strategy TEXT NOT NULL DEFAULT 'parallel',
 			fail_fast INTEGER NOT NULL DEFAULT 0,
 			allow_concurrent INTEGER NOT NULL DEFAULT 0,
+			detached INTEGER NOT NULL DEFAULT 0,
 			timeout_sec INTEGER NOT NULL DEFAULT 600,
 			work_dir TEXT NOT NULL DEFAULT '',
 			shell_override TEXT NOT NULL DEFAULT '',
@@ -209,7 +315,192 @@ func (s *Store) migrate() error {
 			return err
 		}
 	}
-	return nil
+	return s.ensureColumn("jobs", "detached", "INTEGER NOT NULL DEFAULT 0")
+}
+
+func (s *Store) migrateMySQL() error {
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS users (
+			id BIGINT PRIMARY KEY AUTO_INCREMENT,
+			username VARCHAR(191) NOT NULL UNIQUE,
+			password_hash VARCHAR(255) NOT NULL,
+			created_at VARCHAR(64) NOT NULL,
+			updated_at VARCHAR(64) NOT NULL
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+		`CREATE TABLE IF NOT EXISTS settings (
+			` + "`key`" + ` VARCHAR(128) PRIMARY KEY,
+			value MEDIUMTEXT NOT NULL,
+			updated_at VARCHAR(64) NOT NULL
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+		`CREATE TABLE IF NOT EXISTS nodes (
+			id VARCHAR(64) PRIMARY KEY,
+			name VARCHAR(191) NOT NULL,
+			description TEXT NOT NULL,
+			mode VARCHAR(32) NOT NULL,
+			os_type VARCHAR(32) NOT NULL DEFAULT 'linux',
+			arch VARCHAR(32) NOT NULL DEFAULT '',
+			hostname VARCHAR(191) NOT NULL DEFAULT '',
+			default_shell VARCHAR(32) NOT NULL DEFAULT '',
+			tags_json TEXT NOT NULL,
+			agent_token VARCHAR(191) NOT NULL DEFAULT '',
+			ssh_host VARCHAR(191) NOT NULL DEFAULT '',
+			ssh_port INT NOT NULL DEFAULT 22,
+			ssh_user VARCHAR(128) NOT NULL DEFAULT '',
+			ssh_auth_type VARCHAR(32) NOT NULL DEFAULT 'password',
+			ssh_password_enc TEXT NOT NULL,
+			ssh_private_key_enc MEDIUMTEXT NOT NULL,
+			ssh_passphrase_enc TEXT NOT NULL,
+			last_heartbeat VARCHAR(64) NULL,
+			agent_version VARCHAR(64) NOT NULL DEFAULT '',
+			created_at VARCHAR(64) NOT NULL,
+			updated_at VARCHAR(64) NOT NULL,
+			INDEX idx_nodes_agent_token (agent_token)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+		`CREATE TABLE IF NOT EXISTS jobs (
+			id VARCHAR(64) PRIMARY KEY,
+			name VARCHAR(191) NOT NULL,
+			description TEXT NOT NULL,
+			target_node_ids_json MEDIUMTEXT NOT NULL,
+			target_tags_json MEDIUMTEXT NOT NULL,
+			strategy VARCHAR(32) NOT NULL DEFAULT 'parallel',
+			fail_fast TINYINT NOT NULL DEFAULT 0,
+			allow_concurrent TINYINT NOT NULL DEFAULT 0,
+			detached TINYINT NOT NULL DEFAULT 0,
+			timeout_sec INT NOT NULL DEFAULT 600,
+			work_dir VARCHAR(512) NOT NULL DEFAULT '',
+			shell_override VARCHAR(32) NOT NULL DEFAULT '',
+			script_default MEDIUMTEXT NOT NULL,
+			script_linux MEDIUMTEXT NOT NULL,
+			script_darwin MEDIUMTEXT NOT NULL,
+			script_windows MEDIUMTEXT NOT NULL,
+			pre_script_enabled TINYINT NOT NULL DEFAULT 0,
+			pre_script MEDIUMTEXT NOT NULL,
+			params_json MEDIUMTEXT NOT NULL,
+			env_vars_json MEDIUMTEXT NOT NULL,
+			webhook_enabled TINYINT NOT NULL DEFAULT 1,
+			webhook_token VARCHAR(191) NOT NULL DEFAULT '',
+			webhook_hmac_secret_enc TEXT NOT NULL,
+			webhook_ip_whitelist TEXT NOT NULL,
+			cron_enabled TINYINT NOT NULL DEFAULT 0,
+			cron_expr VARCHAR(128) NOT NULL DEFAULT '',
+			notify_channel_ids_json MEDIUMTEXT NOT NULL,
+			notify_on_json TEXT NOT NULL,
+			created_at VARCHAR(64) NOT NULL,
+			updated_at VARCHAR(64) NOT NULL,
+			INDEX idx_jobs_webhook_token (webhook_token)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+		`CREATE TABLE IF NOT EXISTS executions (
+			id VARCHAR(64) PRIMARY KEY,
+			job_id VARCHAR(64) NOT NULL,
+			job_name VARCHAR(191) NOT NULL,
+			trigger_type VARCHAR(32) NOT NULL,
+			trigger_source VARCHAR(191) NOT NULL DEFAULT '',
+			params_json MEDIUMTEXT NOT NULL,
+			status VARCHAR(32) NOT NULL,
+			pre_status VARCHAR(32) NOT NULL DEFAULT '',
+			pre_exit_code INT NOT NULL DEFAULT 0,
+			pre_log_path VARCHAR(512) NOT NULL DEFAULT '',
+			pre_error TEXT NOT NULL,
+			artifact_run_token VARCHAR(191) NOT NULL DEFAULT '',
+			retry_of VARCHAR(64) NOT NULL DEFAULT '',
+			total_nodes INT NOT NULL DEFAULT 0,
+			success_nodes INT NOT NULL DEFAULT 0,
+			failed_nodes INT NOT NULL DEFAULT 0,
+			started_at VARCHAR(64) NOT NULL,
+			finished_at VARCHAR(64) NULL,
+			duration_ms BIGINT NOT NULL DEFAULT 0,
+			INDEX idx_executions_job_id (job_id),
+			INDEX idx_executions_started_at (started_at),
+			INDEX idx_executions_status (status)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+		`CREATE TABLE IF NOT EXISTS node_executions (
+			id VARCHAR(64) PRIMARY KEY,
+			execution_id VARCHAR(64) NOT NULL,
+			node_id VARCHAR(64) NOT NULL,
+			node_name VARCHAR(191) NOT NULL,
+			node_mode VARCHAR(32) NOT NULL,
+			os_type VARCHAR(32) NOT NULL DEFAULT '',
+			shell VARCHAR(32) NOT NULL DEFAULT '',
+			status VARCHAR(32) NOT NULL,
+			exit_code INT NOT NULL DEFAULT 0,
+			log_path VARCHAR(512) NOT NULL DEFAULT '',
+			error_msg TEXT NOT NULL,
+			started_at VARCHAR(64) NULL,
+			finished_at VARCHAR(64) NULL,
+			duration_ms BIGINT NOT NULL DEFAULT 0,
+			INDEX idx_node_exec_exec_id (execution_id),
+			CONSTRAINT fk_node_exec_execution FOREIGN KEY (execution_id) REFERENCES executions(id) ON DELETE CASCADE
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+		`CREATE TABLE IF NOT EXISTS artifacts (
+			id VARCHAR(64) PRIMARY KEY,
+			token VARCHAR(191) NOT NULL,
+			filename VARCHAR(255) NOT NULL,
+			storage_path VARCHAR(1024) NOT NULL,
+			size_bytes BIGINT NOT NULL DEFAULT 0,
+			sha256 VARCHAR(128) NOT NULL DEFAULT '',
+			source VARCHAR(32) NOT NULL DEFAULT 'upload',
+			execution_id VARCHAR(64) NOT NULL DEFAULT '',
+			pinned TINYINT NOT NULL DEFAULT 0,
+			expires_at VARCHAR(64) NULL,
+			created_at VARCHAR(64) NOT NULL,
+			INDEX idx_artifacts_token (token),
+			INDEX idx_artifacts_execution_id (execution_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+		`CREATE TABLE IF NOT EXISTS notification_channels (
+			id VARCHAR(64) PRIMARY KEY,
+			name VARCHAR(191) NOT NULL,
+			type VARCHAR(32) NOT NULL,
+			url TEXT NOT NULL,
+			secret_enc TEXT NOT NULL,
+			enabled TINYINT NOT NULL DEFAULT 1,
+			created_at VARCHAR(64) NOT NULL,
+			updated_at VARCHAR(64) NOT NULL
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+	}
+	for _, q := range stmts {
+		if _, err := s.db.Exec(q); err != nil {
+			return err
+		}
+	}
+	return s.ensureColumn("jobs", "detached", "TINYINT NOT NULL DEFAULT 0")
+}
+
+func (s *Store) ensureColumn(table, column, def string) error {
+	if s.driver == "mysql" {
+		var count int
+		err := s.db.QueryRow(
+			`SELECT COUNT(1) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+			table, column,
+		).Scan(&count)
+		if err != nil {
+			return err
+		}
+		if count > 0 {
+			return nil
+		}
+		_, err = s.db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, def))
+		return err
+	}
+
+	rows, err := s.db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == column {
+			return nil
+		}
+	}
+	_, err = s.db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, def))
+	return err
 }
 
 func (s *Store) bootstrap() error {
@@ -274,8 +565,14 @@ func (s *Store) bootstrap() error {
 		hostname, _ := os.Hostname()
 		tagsJSON, _ := json.Marshal([]string{"local"})
 		_, err := s.db.Exec(
-			`INSERT INTO nodes (id, name, description, mode, os_type, arch, hostname, default_shell, tags_json, created_at, updated_at)
-			 VALUES ('local', '中控本机 (Local)', '内置中控节点，可直接执行本机脚本或进行构建准备', 'local', ?, ?, ?, '', ?, ?, ?)`,
+			`INSERT INTO nodes (
+				id, name, description, mode, os_type, arch, hostname, default_shell, tags_json, agent_token,
+				ssh_host, ssh_port, ssh_user, ssh_auth_type, ssh_password_enc, ssh_private_key_enc, ssh_passphrase_enc,
+				agent_version, created_at, updated_at
+			 ) VALUES (
+				'local', '中控本机 (Local)', '内置中控节点，可直接执行本机脚本或进行构建准备', 'local', ?, ?, ?, '', ?, '',
+				'', 22, '', 'password', '', '', '', '', ?, ?
+			 )`,
 			currentOS(), currentArch(), hostname, string(tagsJSON), now, now,
 		)
 		if err != nil {
@@ -302,7 +599,7 @@ func (s *Store) bootstrap() error {
 
 func (s *Store) getSettingRaw(key string) (string, error) {
 	var val string
-	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&val)
+	err := s.db.QueryRow("SELECT value FROM settings WHERE `key` = ?", key).Scan(&val)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -311,9 +608,15 @@ func (s *Store) getSettingRaw(key string) (string, error) {
 
 func (s *Store) setSettingRaw(key, value string) error {
 	now := formatTime(time.Now())
+	if s.driver == "mysql" {
+		_, err := s.db.Exec(
+			"INSERT INTO settings (`key`, value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = ?, updated_at = ?",
+			key, value, now, value, now,
+		)
+		return err
+	}
 	_, err := s.db.Exec(
-		`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		"INSERT INTO settings (`key`, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(`key`) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
 		key, value, now,
 	)
 	return err
@@ -348,6 +651,7 @@ func (s *Store) GetSystemSettings() (*model.SystemSettings, error) {
 		LogMaxMB:         getInt64("log_max_mb", s.cfg.LogMaxMB),
 		ArtifactTTLHours: getInt("artifact_ttl_hours", 168),
 		ArtifactMaxMB:    getInt64("artifact_max_mb", s.cfg.ArtifactMaxMB),
+		DBDriver:         s.driver,
 	}, nil
 }
 

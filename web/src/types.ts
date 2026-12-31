@@ -73,6 +73,7 @@ export interface Job {
   strategy: 'parallel' | 'serial'
   fail_fast: boolean
   allow_concurrent: boolean
+  detached: boolean
   timeout_sec: number
   work_dir: string
   shell_override: string
@@ -105,6 +106,7 @@ export interface JobUpsertPayload {
   strategy: 'parallel' | 'serial'
   fail_fast: boolean
   allow_concurrent: boolean
+  detached: boolean
   timeout_sec: number
   work_dir: string
   shell_override: string
@@ -198,6 +200,7 @@ export interface SystemSettings {
   log_max_mb: number
   artifact_ttl_hours: number
   artifact_max_mb: number
+  db_driver?: string
   log_used_bytes?: number
   artifact_used_bytes?: number
   artifact_file_count?: number

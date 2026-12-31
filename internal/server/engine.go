@@ -525,8 +525,12 @@ func (e *Engine) runExecution(runCtx context.Context, re *runningExecution, job 
 		rawScript := chooseScript(job, node.OSType)
 		script := renderParams(rawScript, execRec.Params)
 
+		modeHint := ""
+		if job.Detached {
+			modeHint = " | 模式: 后台脱离"
+		}
 		e.emitLog(execRec.ID, ne.ID, ne.LogPath, "system",
-			fmt.Sprintf("[easy-devops] 节点: %s (%s/%s) | Shell: %s\n", node.Name, node.Mode, node.OSType, ne.Shell), redactor)
+			fmt.Sprintf("[easy-devops] 节点: %s (%s/%s) | Shell: %s%s\n", node.Name, node.Mode, node.OSType, ne.Shell, modeHint), redactor)
 
 		var res runner.ExecResult
 		if strings.TrimSpace(script) == "" {
@@ -538,6 +542,7 @@ func (e *Engine) runExecution(runCtx context.Context, re *runningExecution, job 
 				WorkDir:    job.WorkDir,
 				Env:        env,
 				TimeoutSec: job.TimeoutSec,
+				Detached:   job.Detached,
 			}
 			onOut := func(stream, text string) {
 				e.emitLog(execRec.ID, ne.ID, ne.LogPath, stream, text, redactor)

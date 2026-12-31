@@ -9,6 +9,13 @@ PORT="${EASY_DEVOPS_PORT:-8080}"
 DATA_DIR="${EASY_DEVOPS_DATA_DIR:-$ROOT_DIR/data}"
 INTERNAL_URL="${EASY_DEVOPS_INTERNAL_URL:-}"
 EXTERNAL_URL="${EASY_DEVOPS_EXTERNAL_URL:-}"
+DB_DRIVER="${EASY_DEVOPS_DB_DRIVER:-}"
+DB_DSN="${EASY_DEVOPS_DB_DSN:-}"
+DB_HOST="${EASY_DEVOPS_DB_HOST:-}"
+DB_PORT="${EASY_DEVOPS_DB_PORT:-}"
+DB_USER="${EASY_DEVOPS_DB_USER:-}"
+DB_PASSWORD="${EASY_DEVOPS_DB_PASSWORD:-}"
+DB_NAME="${EASY_DEVOPS_DB_NAME:-}"
 
 find_bin() {
   local os arch
@@ -63,6 +70,13 @@ while [ $# -gt 0 ]; do
     --data-dir) DATA_DIR="$2"; shift 2 ;;
     --internal-url) INTERNAL_URL="$2"; shift 2 ;;
     --external-url) EXTERNAL_URL="$2"; shift 2 ;;
+    --db-driver) DB_DRIVER="$2"; shift 2 ;;
+    --db-dsn) DB_DSN="$2"; shift 2 ;;
+    --db-host) DB_HOST="$2"; shift 2 ;;
+    --db-port) DB_PORT="$2"; shift 2 ;;
+    --db-user) DB_USER="$2"; shift 2 ;;
+    --db-password) DB_PASSWORD="$2"; shift 2 ;;
+    --db-name) DB_NAME="$2"; shift 2 ;;
     *) EXTRA_ARGS+=("$1"); shift ;;
   esac
 done
@@ -106,6 +120,13 @@ fi
 ARGS=(--host "$HOST" --port "$PORT" --data-dir "$DATA_DIR")
 [ -n "$INTERNAL_URL" ] && ARGS+=(--internal-url "$INTERNAL_URL")
 [ -n "$EXTERNAL_URL" ] && ARGS+=(--external-url "$EXTERNAL_URL")
+[ -n "$DB_DRIVER" ] && ARGS+=(--db-driver "$DB_DRIVER")
+[ -n "$DB_DSN" ] && ARGS+=(--db-dsn "$DB_DSN")
+[ -n "$DB_HOST" ] && ARGS+=(--db-host "$DB_HOST")
+[ -n "$DB_PORT" ] && ARGS+=(--db-port "$DB_PORT")
+[ -n "$DB_USER" ] && ARGS+=(--db-user "$DB_USER")
+[ -n "$DB_PASSWORD" ] && ARGS+=(--db-password "$DB_PASSWORD")
+[ -n "$DB_NAME" ] && ARGS+=(--db-name "$DB_NAME")
 [ ${#EXTRA_ARGS[@]} -gt 0 ] && ARGS+=("${EXTRA_ARGS[@]}")
 
 case "$ACTION" in

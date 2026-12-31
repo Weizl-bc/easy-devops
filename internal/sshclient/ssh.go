@@ -158,18 +158,45 @@ func RunSSH(parentCtx context.Context, cfg Config, req runner.ExecRequest, onOut
 	}
 
 	var scriptBuf bytes.Buffer
-	for k, v := range req.Env {
-		if isSafeEnvKey(k) {
-			fmt.Fprintf(&scriptBuf, "export %s=%s\n", k, shellEscape(v))
+	if req.Detached {
+		bgID := fmt.Sprintf("%d", time.Now().UnixNano())
+		bgScript := "/tmp/easy-devops-bg-" + bgID + ".sh"
+		bgLog := "/tmp/easy-devops-bg-" + bgID + ".log"
+		var inner bytes.Buffer
+		for k, v := range req.Env {
+			if isSafeEnvKey(k) {
+				fmt.Fprintf(&inner, "export %s=%s\n", k, shellEscape(v))
+			}
 		}
-	}
-	if wd := strings.TrimSpace(req.WorkDir); wd != "" {
-		fmt.Fprintf(&scriptBuf, "cd %s || exit $?\n", shellEscape(wd))
-	}
-	body := runner.NormalizeScriptNewlines(req.Script, "sh")
-	scriptBuf.WriteString(body)
-	if !strings.HasSuffix(body, "\n") {
-		scriptBuf.WriteByte('\n')
+		if wd := strings.TrimSpace(req.WorkDir); wd != "" {
+			fmt.Fprintf(&inner, "cd %s || exit $?\n", shellEscape(wd))
+		}
+		body := runner.NormalizeScriptNewlines(req.Script, "sh")
+		inner.WriteString(body)
+		if !strings.HasSuffix(body, "\n") {
+			inner.WriteByte('\n')
+		}
+		delim := "EASY_DEVOPS_EOF_" + bgID
+		fmt.Fprintf(&scriptBuf, "cat > %s <<'%s'\n%s%s\n", bgScript, delim, inner.String(), delim)
+		fmt.Fprintf(&scriptBuf, "chmod 700 %s\n", bgScript)
+		fmt.Fprintf(&scriptBuf, "nohup %s %s > %s 2>&1 </dev/null &\n", shellName, bgScript, bgLog)
+		fmt.Fprintf(&scriptBuf, "BG_PID=$!\nsleep 0.35\n")
+		fmt.Fprintf(&scriptBuf, "echo \"[easy-devops] 后台脱离模式已启动 | 远程 PID: $BG_PID | 远程日志: %s\"\n", bgLog)
+		fmt.Fprintf(&scriptBuf, "if [ -s %s ]; then head -c 16384 %s; fi\n", bgLog, bgLog)
+	} else {
+		for k, v := range req.Env {
+			if isSafeEnvKey(k) {
+				fmt.Fprintf(&scriptBuf, "export %s=%s\n", k, shellEscape(v))
+			}
+		}
+		if wd := strings.TrimSpace(req.WorkDir); wd != "" {
+			fmt.Fprintf(&scriptBuf, "cd %s || exit $?\n", shellEscape(wd))
+		}
+		body := runner.NormalizeScriptNewlines(req.Script, "sh")
+		scriptBuf.WriteString(body)
+		if !strings.HasSuffix(body, "\n") {
+			scriptBuf.WriteByte('\n')
+		}
 	}
 
 	sess.Stdin = &scriptBuf

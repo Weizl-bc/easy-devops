@@ -20,7 +20,7 @@ type storedEnvVar struct {
 }
 
 const jobSelectCols = `id, name, description, target_node_ids_json, target_tags_json,
-	strategy, fail_fast, allow_concurrent, timeout_sec, work_dir, shell_override,
+	strategy, fail_fast, allow_concurrent, detached, timeout_sec, work_dir, shell_override,
 	script_default, script_linux, script_darwin, script_windows,
 	pre_script_enabled, pre_script, params_json, env_vars_json,
 	webhook_enabled, webhook_token, webhook_hmac_secret_enc, webhook_ip_whitelist,
@@ -31,10 +31,10 @@ func (s *Store) scanJob(row interface{ Scan(dest ...any) error }) (*model.Job, e
 	var j model.Job
 	var targetIDsJSON, targetTagsJSON, paramsJSON, envJSON, notifyChJSON, notifyOnJSON string
 	var hmacEnc, cAt, uAt string
-	var failFast, allowConc, preEn, whEn, cronEn int
+	var failFast, allowConc, detached, preEn, whEn, cronEn int
 	err := row.Scan(
 		&j.ID, &j.Name, &j.Description, &targetIDsJSON, &targetTagsJSON,
-		&j.Strategy, &failFast, &allowConc, &j.TimeoutSec, &j.WorkDir, &j.ShellOverride,
+		&j.Strategy, &failFast, &allowConc, &detached, &j.TimeoutSec, &j.WorkDir, &j.ShellOverride,
 		&j.ScriptDefault, &j.ScriptLinux, &j.ScriptDarwin, &j.ScriptWindows,
 		&preEn, &j.PreScript, &paramsJSON, &envJSON,
 		&whEn, &j.WebhookToken, &hmacEnc, &j.WebhookIPWhitelist,
@@ -49,6 +49,7 @@ func (s *Store) scanJob(row interface{ Scan(dest ...any) error }) (*model.Job, e
 	}
 	j.FailFast = failFast == 1
 	j.AllowConcurrent = allowConc == 1
+	j.Detached = detached == 1
 	j.PreScriptEnabled = preEn == 1
 	j.WebhookEnabled = whEn == 1
 	j.CronEnabled = cronEn == 1
@@ -240,15 +241,15 @@ func (s *Store) CreateJob(req model.JobUpsertRequest) (*model.Job, error) {
 	_, err = s.db.Exec(
 		`INSERT INTO jobs (
 			id, name, description, target_node_ids_json, target_tags_json,
-			strategy, fail_fast, allow_concurrent, timeout_sec, work_dir, shell_override,
+			strategy, fail_fast, allow_concurrent, detached, timeout_sec, work_dir, shell_override,
 			script_default, script_linux, script_darwin, script_windows,
 			pre_script_enabled, pre_script, params_json, env_vars_json,
 			webhook_enabled, webhook_token, webhook_hmac_secret_enc, webhook_ip_whitelist,
 			cron_enabled, cron_expr, notify_channel_ids_json, notify_on_json,
 			created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, name, strings.TrimSpace(req.Description), string(targetIDsJSON), string(targetTagsJSON),
-		strategy, boolToInt(req.FailFast), boolToInt(req.AllowConcurrent), timeout, strings.TrimSpace(req.WorkDir), strings.TrimSpace(req.ShellOverride),
+		strategy, boolToInt(req.FailFast), boolToInt(req.AllowConcurrent), boolToInt(req.Detached), timeout, strings.TrimSpace(req.WorkDir), strings.TrimSpace(req.ShellOverride),
 		req.ScriptDefault, req.ScriptLinux, req.ScriptDarwin, req.ScriptWindows,
 		boolToInt(req.PreScriptEnabled), req.PreScript, string(paramsJSON), envJSON,
 		boolToInt(req.WebhookEnabled), webhookToken, hmacEnc, strings.TrimSpace(req.WebhookIPWhitelist),
@@ -311,7 +312,7 @@ func (s *Store) UpdateJob(id string, req model.JobUpsertRequest) (*model.Job, er
 	_, err = s.db.Exec(
 		`UPDATE jobs SET
 			name = ?, description = ?, target_node_ids_json = ?, target_tags_json = ?,
-			strategy = ?, fail_fast = ?, allow_concurrent = ?, timeout_sec = ?, work_dir = ?, shell_override = ?,
+			strategy = ?, fail_fast = ?, allow_concurrent = ?, detached = ?, timeout_sec = ?, work_dir = ?, shell_override = ?,
 			script_default = ?, script_linux = ?, script_darwin = ?, script_windows = ?,
 			pre_script_enabled = ?, pre_script = ?, params_json = ?, env_vars_json = ?,
 			webhook_enabled = ?, webhook_hmac_secret_enc = ?, webhook_ip_whitelist = ?,
@@ -319,7 +320,7 @@ func (s *Store) UpdateJob(id string, req model.JobUpsertRequest) (*model.Job, er
 			updated_at = ?
 		 WHERE id = ?`,
 		name, strings.TrimSpace(req.Description), string(targetIDsJSON), string(targetTagsJSON),
-		strategy, boolToInt(req.FailFast), boolToInt(req.AllowConcurrent), timeout, strings.TrimSpace(req.WorkDir), strings.TrimSpace(req.ShellOverride),
+		strategy, boolToInt(req.FailFast), boolToInt(req.AllowConcurrent), boolToInt(req.Detached), timeout, strings.TrimSpace(req.WorkDir), strings.TrimSpace(req.ShellOverride),
 		req.ScriptDefault, req.ScriptLinux, req.ScriptDarwin, req.ScriptWindows,
 		boolToInt(req.PreScriptEnabled), req.PreScript, string(paramsJSON), envJSON,
 		boolToInt(req.WebhookEnabled), hmacEnc, strings.TrimSpace(req.WebhookIPWhitelist),

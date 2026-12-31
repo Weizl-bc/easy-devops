@@ -65,18 +65,21 @@ func Run(ctx context.Context, cfg config.AgentConfig) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		err := connectAndServe(ctx, wsURL, cfg)
+		started := time.Now()
+		connected, err := connectAndServe(ctx, wsURL, cfg)
 		if ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
 			log.Printf("[agent] disconnected: %v", err)
 		}
+		if connected && time.Since(started) >= 5*time.Second {
+			attempt = 0
+		}
 		wait := backoffs[attempt]
 		if attempt < len(backoffs)-1 {
 			attempt++
 		}
-		// Reset backoff if previous session ran fine for a while
 		log.Printf("[agent] reconnecting to %s in %s...", wsURL, wait)
 		select {
 		case <-ctx.Done():
@@ -86,7 +89,7 @@ func Run(ctx context.Context, cfg config.AgentConfig) error {
 	}
 }
 
-func connectAndServe(parentCtx context.Context, wsURL string, cfg config.AgentConfig) error {
+func connectAndServe(parentCtx context.Context, wsURL string, cfg config.AgentConfig) (bool, error) {
 	headers := http.Header{}
 	headers.Set("Authorization", "Bearer "+cfg.Token)
 
@@ -96,9 +99,9 @@ func connectAndServe(parentCtx context.Context, wsURL string, cfg config.AgentCo
 	conn, resp, err := dialer.DialContext(parentCtx, wsURL, headers)
 	if err != nil {
 		if resp != nil {
-			return fmt.Errorf("dial failed (HTTP %d): %w", resp.StatusCode, err)
+			return false, fmt.Errorf("dial failed (HTTP %d): %w", resp.StatusCode, err)
 		}
-		return err
+		return false, err
 	}
 	defer conn.Close()
 
@@ -121,7 +124,7 @@ func connectAndServe(parentCtx context.Context, wsURL string, cfg config.AgentCo
 		Version:  version.Version,
 		Shells:   runner.DetectAvailableShells(),
 	}); err != nil {
-		return fmt.Errorf("send register: %w", err)
+		return false, fmt.Errorf("send register: %w", err)
 	}
 	log.Printf("[agent] connected to %s (os=%s arch=%s host=%s)", wsURL, runtime.GOOS, runtime.GOARCH, hostname)
 
@@ -168,7 +171,7 @@ func connectAndServe(parentCtx context.Context, wsURL string, cfg config.AgentCo
 				cancel()
 			}
 			tasksMu.Unlock()
-			return err
+			return true, err
 		}
 		_ = conn.SetReadDeadline(time.Now().Add(60 * time.Second))
 
@@ -209,6 +212,7 @@ func connectAndServe(parentCtx context.Context, wsURL string, cfg config.AgentCo
 					WorkDir:    wd,
 					Env:        p.Env,
 					TimeoutSec: p.TimeoutSec,
+					Detached:   p.Detached,
 				}, func(stream, text string) {
 					_ = send(protocol.MsgExecOutput, protocol.ExecOutputPayload{
 						NodeExecID:  p.NodeExecID,

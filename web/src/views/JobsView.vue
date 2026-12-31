@@ -98,6 +98,9 @@ const columns: DataTableColumns<Job> = [
             row.pre_script_enabled
               ? h(NTag, { size: 'tiny', bordered: false, type: 'success' }, { default: () => '含前置分发' })
               : null,
+            row.detached
+              ? h(NTag, { size: 'tiny', bordered: false, type: 'primary' }, { default: () => '后台守护' })
+              : null,
           ],
         },
       ),

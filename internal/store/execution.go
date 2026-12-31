@@ -153,7 +153,8 @@ func (s *Store) ListNodeExecutions(executionID string) ([]model.NodeExecution, e
 	rows, err := s.db.Query(
 		`SELECT id, execution_id, node_id, node_name, node_mode, os_type, shell,
 			status, exit_code, log_path, error_msg, started_at, finished_at, duration_ms
-		 FROM node_executions WHERE execution_id = ? ORDER BY rowid ASC`,
+		 FROM node_executions WHERE execution_id = ?
+		 ORDER BY CASE WHEN started_at IS NULL THEN 1 ELSE 0 END, started_at ASC, id ASC`,
 		executionID,
 	)
 	if err != nil {

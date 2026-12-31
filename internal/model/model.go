@@ -123,6 +123,7 @@ type Job struct {
 	Strategy           string     `json:"strategy"` // parallel | serial
 	FailFast           bool       `json:"fail_fast"`
 	AllowConcurrent    bool       `json:"allow_concurrent"`
+	Detached           bool       `json:"detached"`
 	TimeoutSec         int        `json:"timeout_sec"`
 	WorkDir            string     `json:"work_dir"`
 	ShellOverride      string     `json:"shell_override"`
@@ -156,6 +157,7 @@ type JobUpsertRequest struct {
 	Strategy           string     `json:"strategy"`
 	FailFast           bool       `json:"fail_fast"`
 	AllowConcurrent    bool       `json:"allow_concurrent"`
+	Detached           bool       `json:"detached"`
 	TimeoutSec         int        `json:"timeout_sec"`
 	WorkDir            string     `json:"work_dir"`
 	ShellOverride      string     `json:"shell_override"`
@@ -260,6 +262,7 @@ type SystemSettings struct {
 	LogMaxMB           int64  `json:"log_max_mb"`
 	ArtifactTTLHours   int    `json:"artifact_ttl_hours"`
 	ArtifactMaxMB      int64  `json:"artifact_max_mb"`
+	DBDriver           string `json:"db_driver,omitempty"`
 	LogUsedBytes       int64  `json:"log_used_bytes,omitempty"`
 	ArtifactUsedBytes  int64  `json:"artifact_used_bytes,omitempty"`
 	ArtifactFileCount  int    `json:"artifact_file_count,omitempty"`
