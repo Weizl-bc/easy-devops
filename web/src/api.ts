@@ -1,3 +1,5 @@
+import { t } from './i18n'
+
 const TOKEN_KEY = 'easy_devops_token'
 
 export function getToken(): string {
@@ -50,7 +52,7 @@ export async function request<T = any>(
         window.location.href = '/login'
       }
     }
-    const msg = data && typeof data === 'object' && data.error ? data.error : `请求失败 (HTTP ${resp.status})`
+    const msg = data && typeof data === 'object' && data.error ? data.error : t('common.requestFailed', { status: resp.status })
     throw new ApiError(resp.status, msg)
   }
   return data as T

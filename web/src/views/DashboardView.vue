@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { h, onMounted, onUnmounted, ref } from 'vue'
+import { computed, h, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NButton,
@@ -23,10 +23,12 @@ import { Play, Plus, RefreshCw, Server, Workflow } from 'lucide-vue-next'
 import { api } from '../api'
 import StatusTag from '../components/StatusTag.vue'
 import TriggerJobModal from '../components/TriggerJobModal.vue'
+import { useI18n } from '../i18n'
 import type { DashboardStats, Execution, Job } from '../types'
 import { formatDuration, formatRelative, triggerTypeLabel } from '../utils/format'
 
 const router = useRouter()
+const { t } = useI18n()
 const loading = ref(false)
 const stats = ref<DashboardStats | null>(null)
 const showTrigger = ref(false)
@@ -55,9 +57,9 @@ function openTrigger(job: Job) {
   showTrigger.value = true
 }
 
-const columns: DataTableColumns<Execution> = [
+const columns = computed<DataTableColumns<Execution>>(() => [
   {
-    title: '任务',
+    title: t('dashboard.colJob'),
     key: 'job_name',
     ellipsis: { tooltip: true },
     render: (row) =>
@@ -68,36 +70,36 @@ const columns: DataTableColumns<Execution> = [
       ),
   },
   {
-    title: '状态',
+    title: t('dashboard.colStatus'),
     key: 'status',
     width: 110,
     render: (row) => h(StatusTag, { status: row.status }),
   },
   {
-    title: '触发方式',
+    title: t('dashboard.colTrigger'),
     key: 'trigger_type',
     width: 100,
     render: (row) => h(NTag, { size: 'small', bordered: false }, { default: () => triggerTypeLabel(row.trigger_type) }),
   },
   {
-    title: '节点 (成功/总)',
+    title: t('dashboard.colNodes'),
     key: 'nodes',
     width: 120,
     render: (row) => `${row.success_nodes} / ${row.total_nodes}`,
   },
   {
-    title: '耗时',
+    title: t('dashboard.colDuration'),
     key: 'duration_ms',
     width: 90,
     render: (row) => formatDuration(row.duration_ms),
   },
   {
-    title: '时间',
+    title: t('dashboard.colTime'),
     key: 'started_at',
     width: 110,
     render: (row) => formatRelative(row.started_at),
   },
-]
+])
 </script>
 
 <template>
@@ -105,7 +107,7 @@ const columns: DataTableColumns<Execution> = [
     <NGrid :cols="4" :x-gap="16" :y-gap="16" responsive="screen" item-responsive>
       <NGi span="4 m:2 l:1">
         <NCard size="small">
-          <NStatistic label="在线节点 / 总节点">
+          <NStatistic :label="t('dashboard.onlineNodes')">
             <template #prefix>
               <NIcon color="#16a34a" style="margin-right: 4px"><Server /></NIcon>
             </template>
@@ -118,13 +120,13 @@ const columns: DataTableColumns<Execution> = [
       </NGi>
       <NGi span="4 m:2 l:1">
         <NCard size="small">
-          <NStatistic label="部署任务总数" :value="stats?.total_jobs ?? 0">
+          <NStatistic :label="t('dashboard.totalJobs')" :value="stats?.total_jobs ?? 0">
             <template #prefix>
               <NIcon color="#2563eb" style="margin-right: 4px"><Workflow /></NIcon>
             </template>
             <template #suffix>
               <NText depth="3" style="font-size: 12px; margin-left: 6px">
-                (定时 {{ stats?.cron_jobs ?? 0 }})
+                {{ t('dashboard.cronCount', { n: stats?.cron_jobs ?? 0 }) }}
               </NText>
             </template>
           </NStatistic>
@@ -133,7 +135,7 @@ const columns: DataTableColumns<Execution> = [
       <NGi span="4 m:2 l:1">
         <NCard size="small">
           <NStatistic
-            label="近 7 天成功率"
+            :label="t('dashboard.weekSuccessRate')"
             :value="stats ? Number(stats.week_success_rate.toFixed(1)) : 0"
           >
             <template #suffix>%</template>
@@ -149,7 +151,7 @@ const columns: DataTableColumns<Execution> = [
       </NGi>
       <NGi span="4 m:2 l:1">
         <NCard size="small">
-          <NStatistic label="当前运行中 / 今日触发">
+          <NStatistic :label="t('dashboard.runningToday')">
             {{ stats?.running_execs ?? 0 }}
             <template #suffix>
               <NText depth="3" style="font-size: 16px">/ {{ stats?.today_execs ?? 0 }}</NText>
@@ -161,15 +163,15 @@ const columns: DataTableColumns<Execution> = [
 
     <NGrid :cols="3" :x-gap="16" :y-gap="16" responsive="screen" item-responsive>
       <NGi span="3 l:2">
-        <NCard title="最近触发记录" size="small">
+        <NCard :title="t('dashboard.recentExecs')" size="small">
           <template #header-extra>
             <NSpace :size="8">
               <NButton size="small" secondary :loading="loading" @click="load">
                 <template #icon><NIcon :size="14"><RefreshCw /></NIcon></template>
-                刷新
+                {{ t('common.refresh') }}
               </NButton>
               <NButton size="small" quaternary type="primary" @click="router.push('/executions')">
-                查看全部
+                {{ t('dashboard.viewAll') }}
               </NButton>
             </NSpace>
           </template>
@@ -184,35 +186,35 @@ const columns: DataTableColumns<Execution> = [
       </NGi>
 
       <NGi span="3 l:1">
-        <NCard title="快速触发部署" size="small">
+        <NCard :title="t('dashboard.quickTrigger')" size="small">
           <template #header-extra>
             <NButton size="small" type="primary" @click="router.push('/jobs/new')">
               <template #icon><NIcon :size="14"><Plus /></NIcon></template>
-              新建任务
+              {{ t('dashboard.newJob') }}
             </NButton>
           </template>
           <NList v-if="stats && stats.quick_jobs.length > 0" hoverable clickable>
             <NListItem v-for="job in stats.quick_jobs" :key="job.id">
-              <NThing :title="job.name" :description="job.description || '无描述'">
+              <NThing :title="job.name" :description="job.description || t('dashboard.noDescription')">
                 <template #header-extra>
                   <NButton size="tiny" type="primary" secondary @click="openTrigger(job)">
                     <template #icon><NIcon :size="12"><Play /></NIcon></template>
-                    触发
+                    {{ t('dashboard.trigger') }}
                   </NButton>
                 </template>
               </NThing>
             </NListItem>
           </NList>
-          <NEmpty v-else description="暂未创建部署任务" style="padding: 28px 0">
+          <NEmpty v-else :description="t('dashboard.noJobs')" style="padding: 28px 0">
             <template #extra>
-              <NButton size="small" type="primary" @click="router.push('/jobs/new')">立即创建</NButton>
+              <NButton size="small" type="primary" @click="router.push('/jobs/new')">{{ t('dashboard.createNow') }}</NButton>
             </template>
           </NEmpty>
         </NCard>
       </NGi>
     </NGrid>
 
-    <NCard title="近 7 天执行趋势" size="small">
+    <NCard :title="t('dashboard.trendTitle')" size="small">
       <NGrid :cols="7" :x-gap="12">
         <NGi v-for="pt in stats?.trend || []" :key="pt.date">
           <div class="text-center p-2 rounded-lg bg-slate-50">

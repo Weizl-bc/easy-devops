@@ -18,11 +18,13 @@ import { Clock, Pencil, Play, Plus, RefreshCw, Trash2, Webhook } from 'lucide-vu
 import { api } from '../api'
 import TriggerJobModal from '../components/TriggerJobModal.vue'
 import WebhookModal from '../components/WebhookModal.vue'
+import { useI18n } from '../i18n'
 import type { Job } from '../types'
 import { formatTime } from '../utils/format'
 
 const router = useRouter()
 const message = useMessage()
+const { t } = useI18n()
 const loading = ref(false)
 const jobs = ref<Job[]>([])
 const keyword = ref('')
@@ -37,7 +39,7 @@ async function load() {
   try {
     jobs.value = await api.get<Job[]>('/api/v1/jobs')
   } catch (e: any) {
-    message.error(e.message || '加载任务失败')
+    message.error(e.message || t('jobs.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -56,16 +58,16 @@ const filtered = computed(() => {
 async function onDelete(j: Job) {
   try {
     await api.del(`/api/v1/jobs/${j.id}`)
-    message.success('任务已删除')
+    message.success(t('jobs.deleted'))
     load()
   } catch (e: any) {
-    message.error(e.message || '删除失败')
+    message.error(e.message || t('common.deleteFailed'))
   }
 }
 
-const columns: DataTableColumns<Job> = [
+const columns = computed<DataTableColumns<Job>>(() => [
   {
-    title: '任务名称',
+    title: t('jobs.colName'),
     key: 'name',
     minWidth: 200,
     render: (row) =>
@@ -81,7 +83,7 @@ const columns: DataTableColumns<Job> = [
       ]),
   },
   {
-    title: '执行策略',
+    title: t('jobs.colStrategy'),
     key: 'strategy',
     width: 120,
     render: (row) =>
@@ -93,20 +95,20 @@ const columns: DataTableColumns<Job> = [
             h(
               NTag,
               { size: 'small', bordered: false, type: row.strategy === 'serial' ? 'warning' : 'info' },
-              { default: () => (row.strategy === 'serial' ? '串行滚动' : '并行下发') },
+              { default: () => (row.strategy === 'serial' ? t('jobs.strategySerial') : t('jobs.strategyParallel')) },
             ),
             row.pre_script_enabled
-              ? h(NTag, { size: 'tiny', bordered: false, type: 'success' }, { default: () => '含前置分发' })
+              ? h(NTag, { size: 'tiny', bordered: false, type: 'success' }, { default: () => t('jobs.tagPreScript') })
               : null,
             row.detached
-              ? h(NTag, { size: 'tiny', bordered: false, type: 'primary' }, { default: () => '后台守护' })
+              ? h(NTag, { size: 'tiny', bordered: false, type: 'primary' }, { default: () => t('jobs.tagDetached') })
               : null,
           ],
         },
       ),
   },
   {
-    title: '目标范围',
+    title: t('jobs.colTargets'),
     key: 'targets',
     width: 150,
     render: (row) =>
@@ -116,17 +118,17 @@ const columns: DataTableColumns<Job> = [
         {
           default: () => [
             row.target_node_ids?.length
-              ? h(NTag, { size: 'tiny', bordered: false }, { default: () => `${row.target_node_ids.length} 台节点` })
+              ? h(NTag, { size: 'tiny', bordered: false }, { default: () => t('jobs.nodeCount', { n: row.target_node_ids.length }) })
               : null,
-            ...(row.target_tags || []).map((t) =>
-              h(NTag, { size: 'tiny', bordered: false, type: 'primary' }, { default: () => `#${t}` }),
+            ...(row.target_tags || []).map((tg) =>
+              h(NTag, { size: 'tiny', bordered: false, type: 'primary' }, { default: () => `#${tg}` }),
             ),
           ],
         },
       ),
   },
   {
-    title: '触发方式',
+    title: t('jobs.colTriggers'),
     key: 'triggers',
     width: 170,
     render: (row) =>
@@ -153,13 +155,13 @@ const columns: DataTableColumns<Job> = [
       ),
   },
   {
-    title: '更新时间',
+    title: t('jobs.colUpdatedAt'),
     key: 'updated_at',
     width: 160,
     render: (row) => h(NText, { depth: 3 }, { default: () => formatTime(row.updated_at) }),
   },
   {
-    title: '操作',
+    title: t('common.actions'),
     key: 'actions',
     width: 240,
     render: (row) =>
@@ -178,7 +180,7 @@ const columns: DataTableColumns<Job> = [
                   showTrigger.value = true
                 },
               },
-              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Play) }), default: () => '触发' },
+              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Play) }), default: () => t('jobs.trigger') },
             ),
             h(
               NButton,
@@ -195,7 +197,7 @@ const columns: DataTableColumns<Job> = [
             h(
               NButton,
               { size: 'tiny', quaternary: true, onClick: () => router.push(`/jobs/${row.id}/edit`) },
-              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Pencil) }), default: () => '编辑' },
+              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Pencil) }), default: () => t('common.edit') },
             ),
             h(
               NPopconfirm,
@@ -207,14 +209,14 @@ const columns: DataTableColumns<Job> = [
                     { size: 'tiny', quaternary: true, type: 'error' },
                     { icon: () => h(NIcon, { size: 12 }, { default: () => h(Trash2) }) },
                   ),
-                default: () => `确定删除部署任务「${row.name}」？`,
+                default: () => t('jobs.deleteConfirm', { name: row.name }),
               },
             ),
           ],
         },
       ),
   },
-]
+])
 </script>
 
 <template>
@@ -224,17 +226,17 @@ const columns: DataTableColumns<Job> = [
         <NInput
           v-model:value="keyword"
           clearable
-          placeholder="搜索任务名称或描述..."
+          :placeholder="t('jobs.searchPlaceholder')"
           style="width: 260px"
         />
         <NSpace :size="8">
           <NButton secondary :loading="loading" @click="load">
             <template #icon><NIcon :size="14"><RefreshCw /></NIcon></template>
-            刷新
+            {{ t('common.refresh') }}
           </NButton>
           <NButton type="primary" @click="router.push('/jobs/new')">
             <template #icon><NIcon :size="14"><Plus /></NIcon></template>
-            新建任务
+            {{ t('jobs.newJob') }}
           </NButton>
         </NSpace>
       </NSpace>

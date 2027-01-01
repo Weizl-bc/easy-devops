@@ -14,6 +14,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { Copy, Download, Search, Terminal } from 'lucide-vue-next'
+import { useI18n } from '../i18n'
 import { renderAnsiToHTML, stripAnsi } from '../utils/ansi'
 import { copyText } from '../utils/format'
 
@@ -25,6 +26,7 @@ const props = defineProps<{
 }>()
 
 const message = useMessage()
+const { t } = useI18n()
 const keyword = ref('')
 const autoScroll = ref(true)
 const scrollbarRef = ref<InstanceType<typeof NScrollbar> | null>(null)
@@ -52,8 +54,8 @@ watch(
 
 async function onCopy() {
   const ok = await copyText(stripAnsi(props.content || ''))
-  if (ok) message.success('已复制日志到剪贴板')
-  else message.error('复制失败')
+  if (ok) message.success(t('logViewer.copied'))
+  else message.error(t('common.copyFailed'))
 }
 
 function onDownload() {
@@ -74,7 +76,7 @@ function onDownload() {
     <template #header>
       <NSpace align="center" :size="8">
         <NIcon :size="16"><Terminal /></NIcon>
-        <span>{{ title || '实时日志输出' }}</span>
+        <span>{{ title || t('logViewer.defaultTitle') }}</span>
       </NSpace>
     </template>
 
@@ -84,7 +86,7 @@ function onDownload() {
           v-model:value="keyword"
           size="small"
           clearable
-          placeholder="过滤关键字..."
+          :placeholder="t('logViewer.filterPlaceholder')"
           style="width: 180px"
         >
           <template #prefix>
@@ -92,17 +94,17 @@ function onDownload() {
           </template>
         </NInput>
         <NSpace align="center" :size="4">
-          <NText depth="3" style="font-size: 12px">自动滚底</NText>
+          <NText depth="3" style="font-size: 12px">{{ t('logViewer.autoScroll') }}</NText>
           <NSwitch v-model:value="autoScroll" size="small" />
         </NSpace>
         <NButtonGroup size="small">
           <NButton @click="onCopy">
             <template #icon><NIcon :size="14"><Copy /></NIcon></template>
-            复制
+            {{ t('common.copy') }}
           </NButton>
           <NButton @click="onDownload">
             <template #icon><NIcon :size="14"><Download /></NIcon></template>
-            下载
+            {{ t('common.download') }}
           </NButton>
         </NButtonGroup>
       </NSpace>
@@ -114,7 +116,7 @@ function onDownload() {
       <NScrollbar ref="scrollbarRef" :style="{ maxHeight: height || '540px', minHeight: '320px' }">
         <pre v-if="filteredText" class="terminal-pre" v-html="renderedHTML"></pre>
         <div v-else class="py-16">
-          <NEmpty :description="keyword ? '没有匹配的日志行' : '暂无日志输出'" />
+          <NEmpty :description="keyword ? t('logViewer.emptyFiltered') : t('logViewer.empty')" />
         </div>
       </NScrollbar>
     </div>

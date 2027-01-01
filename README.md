@@ -1,5 +1,12 @@
 # Easy-DevOps
 
+<p align="center">
+  <b>简体中文</b> |
+  <a href="./README.en.md">English</a> |
+  <a href="./README.zh-TW.md">繁體中文</a> |
+  <a href="./README.ja.md">日本語</a>
+</p>
+
 极轻、稳定、跨平台的单文件运维部署中控平台。
 
 专为 **“中控机连通外网 + 内网大量机器无外网”** 的混合部署场景设计，支持 Linux (`sh`/`bash`)、macOS (`sh`/`zsh`)、Windows (`cmd`/`powershell`)，单二进制文件内嵌前端控制台与 SQLite 数据库，零外部依赖。
@@ -40,6 +47,7 @@
   - 手动上传安装包到中控机，一键复制 Linux `curl` / Windows `PowerShell` 内网下载命令。
   - 任务「前置准备步骤」：先在中控机拉取外网包放入 `$EASY_ARTIFACT_DIR`，随后自动托管并通过 `$EASY_ARTIFACT_BASE_URL/<filename>` 供无外网内网机下载。
 - **定时任务与通知回调（V2）**：内置 Cron 定时触发（带预览校验）与钉钉、飞书、企业微信、通用 Webhook 结果通知。
+- **多语言控制台**：原生支持简体中文 / English / 繁體中文 / 日本語 实时切换，自动识别浏览器语言并记住偏好。
 - **安全与稳定**：强制管理员登录（bcrypt + HS256 JWT）、敏感凭证 AES-256-GCM 加密落盘、机密环境变量日志自动脱敏 (`***`)、日志/产物自动清理防撑爆磁盘、重启残留任务自动标记 `interrupted`。
 
 ## 快速开始

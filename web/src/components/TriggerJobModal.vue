@@ -15,6 +15,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api } from '../api'
+import { useI18n } from '../i18n'
 import type { Execution, Job, Node } from '../types'
 import { modeLabel, osLabel } from '../utils/format'
 
@@ -30,6 +31,7 @@ const emit = defineEmits<{
 
 const router = useRouter()
 const message = useMessage()
+const { t } = useI18n()
 const triggering = ref(false)
 const allNodes = ref<Node[]>([])
 const paramValues = reactive<Record<string, string>>({})
@@ -58,7 +60,7 @@ async function onTrigger() {
   if (!props.job) return
   for (const p of props.job.params || []) {
     if (p.required && !String(paramValues[p.key] || '').trim()) {
-      message.warning(`请填写必填参数：${p.label || p.key}`)
+      message.warning(t('triggerModal.requiredWarning', { name: p.label || p.key }))
       return
     }
   }
@@ -71,12 +73,12 @@ async function onTrigger() {
       body.nodes = selectedNodeIDs.value
     }
     const exec = await api.post<Execution>(`/api/v1/jobs/${props.job.id}/trigger`, body)
-    message.success('已发起部署任务')
+    message.success(t('triggerModal.triggered'))
     emit('triggered', exec)
     emit('update:show', false)
     router.push(`/executions/${exec.id}`)
   } catch (e: any) {
-    message.error(e.message || '触发失败')
+    message.error(e.message || t('triggerModal.triggerFailed'))
   } finally {
     triggering.value = false
   }
@@ -87,13 +89,13 @@ async function onTrigger() {
   <NModal
     :show="show"
     preset="card"
-    :title="`触发部署 - ${job?.name || ''}`"
+    :title="t('triggerModal.title', { name: job?.name || '' })"
     style="width: 560px; max-width: 94vw"
     @update:show="emit('update:show', $event)"
   >
     <NForm v-if="job" label-placement="top">
       <NAlert v-if="job.pre_script_enabled" type="info" :show-icon="true" style="margin-bottom: 14px">
-        此任务启用了「中控前置准备步骤」，触发后将先在中控机执行准备脚本，成功后自动分发给目标内网节点。
+        {{ t('triggerModal.preScriptAlert') }}
       </NAlert>
 
       <template v-if="job.params && job.params.length > 0">
@@ -105,18 +107,18 @@ async function onTrigger() {
         >
           <NInput
             v-model:value="paramValues[p.key]"
-            :placeholder="p.description || `默认值: ${p.default_value || '无'}`"
+            :placeholder="p.description || t('triggerModal.defaultValue', { value: p.default_value || t('triggerModal.none') })"
           />
         </NFormItem>
       </template>
       <NText v-else depth="3" style="display: block; margin-bottom: 14px">
-        此任务无需动态参数，可直接确认触发。
+        {{ t('triggerModal.noParams') }}
       </NText>
 
-      <NFormItem label="执行节点范围">
+      <NFormItem :label="t('triggerModal.targetScope')">
         <NSpace vertical :size="8" style="width: 100%">
           <NCheckbox v-model:checked="useOverrideNodes">
-            临时指定部分节点（不勾选则按任务默认配置全量触发）
+            {{ t('triggerModal.overrideNodes') }}
           </NCheckbox>
           <NCheckboxGroup v-if="useOverrideNodes" v-model:value="selectedNodeIDs">
             <NSpace wrap :size="10">
@@ -131,8 +133,8 @@ async function onTrigger() {
 
     <template #footer>
       <NSpace justify="end">
-        <NButton @click="emit('update:show', false)">取消</NButton>
-        <NButton type="primary" :loading="triggering" @click="onTrigger">立即触发</NButton>
+        <NButton @click="emit('update:show', false)">{{ t('common.cancel') }}</NButton>
+        <NButton type="primary" :loading="triggering" @click="onTrigger">{{ t('triggerModal.confirm') }}</NButton>
       </NSpace>
     </template>
   </NModal>

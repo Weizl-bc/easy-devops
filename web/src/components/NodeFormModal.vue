@@ -19,6 +19,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api } from '../api'
+import { useI18n } from '../i18n'
 import type { Node, NodeUpsertPayload } from '../types'
 
 const props = defineProps<{
@@ -32,6 +33,7 @@ const emit = defineEmits<{
 }>()
 
 const message = useMessage()
+const { t } = useI18n()
 const saving = ref(false)
 const testing = ref(false)
 
@@ -63,14 +65,14 @@ const osOptions = [
 const shellOptions = computed(() => {
   if (form.os_type === 'windows') {
     return [
-      { label: '自动 (默认 cmd)', value: '' },
+      { label: t('nodeForm.shellAutoCmd'), value: '' },
       { label: 'CMD', value: 'cmd' },
       { label: 'PowerShell', value: 'powershell' },
       { label: 'PowerShell Core (pwsh)', value: 'pwsh' },
     ]
   }
   return [
-    { label: '自动 (默认 sh)', value: '' },
+    { label: t('nodeForm.shellAutoSh'), value: '' },
     { label: 'sh', value: 'sh' },
     { label: 'bash', value: 'bash' },
     { label: 'zsh', value: 'zsh' },
@@ -115,11 +117,11 @@ watch(
 
 async function onSave() {
   if (!form.name.trim()) {
-    message.warning('请输入节点名称')
+    message.warning(t('nodeForm.nameRequired'))
     return
   }
   if (form.mode === 'ssh' && !form.ssh_host.trim()) {
-    message.warning('请输入 SSH 主机地址')
+    message.warning(t('nodeForm.sshHostRequired'))
     return
   }
   saving.value = true
@@ -127,15 +129,15 @@ async function onSave() {
     let saved: Node
     if (props.node) {
       saved = await api.put<Node>(`/api/v1/nodes/${props.node.id}`, form)
-      message.success('节点已更新')
+      message.success(t('nodeForm.updated'))
     } else {
       saved = await api.post<Node>('/api/v1/nodes', form)
-      message.success('节点已创建')
+      message.success(t('nodeForm.created'))
     }
     emit('saved', saved)
     emit('update:show', false)
   } catch (e: any) {
-    message.error(e.message || '保存失败')
+    message.error(e.message || t('common.saveFailed'))
   } finally {
     saving.value = false
   }
@@ -149,12 +151,12 @@ async function onTestSSH() {
       `/api/v1/nodes/${props.node.id}/test-ssh`,
     )
     if (res.ok) {
-      message.success(`SSH 连接成功: ${res.output || 'OK'}`)
+      message.success(t('nodes.sshOk', { output: res.output || 'OK' }))
     } else {
-      message.error(`SSH 连接失败: ${res.error}`)
+      message.error(t('nodes.sshFail', { error: res.error || '' }))
     }
   } catch (e: any) {
-    message.error(e.message || '测试失败')
+    message.error(e.message || t('common.testFailed'))
   } finally {
     testing.value = false
   }
@@ -165,61 +167,61 @@ async function onTestSSH() {
   <NModal
     :show="show"
     preset="card"
-    :title="isEdit ? '编辑节点' : '新增节点'"
+    :title="isEdit ? t('nodeForm.titleEdit') : t('nodeForm.titleAdd')"
     style="width: 640px; max-width: 94vw"
     @update:show="emit('update:show', $event)"
   >
     <NForm label-placement="top" :model="form">
       <NGrid :cols="2" :x-gap="16">
         <NGi>
-          <NFormItem label="节点名称" required>
-            <NInput v-model:value="form.name" placeholder="例如：内网应用机-01" />
+          <NFormItem :label="t('nodeForm.name')" required>
+            <NInput v-model:value="form.name" :placeholder="t('nodeForm.namePlaceholder')" />
           </NFormItem>
         </NGi>
         <NGi>
-          <NFormItem label="接入模式">
+          <NFormItem :label="t('nodeForm.mode')">
             <NRadioGroup v-model:value="form.mode" :disabled="isEdit">
-              <NRadioButton v-if="isLocal" value="local">本机中控</NRadioButton>
-              <NRadioButton value="agent">Agent (推荐)</NRadioButton>
-              <NRadioButton value="ssh">SSH 免装</NRadioButton>
+              <NRadioButton v-if="isLocal" value="local">{{ t('format.mode.local') }}</NRadioButton>
+              <NRadioButton value="agent">{{ t('nodeForm.modeAgentRec') }}</NRadioButton>
+              <NRadioButton value="ssh">{{ t('format.mode.ssh') }}</NRadioButton>
             </NRadioGroup>
           </NFormItem>
         </NGi>
         <NGi>
-          <NFormItem label="操作系统">
+          <NFormItem :label="t('nodeForm.os')">
             <NSelect v-model:value="form.os_type" :options="osOptions" :disabled="isLocal" />
           </NFormItem>
         </NGi>
         <NGi>
-          <NFormItem label="默认 Shell">
+          <NFormItem :label="t('nodeForm.defaultShell')">
             <NSelect v-model:value="form.default_shell" :options="shellOptions" />
           </NFormItem>
         </NGi>
       </NGrid>
 
-      <NFormItem label="标签分组 (用于按组批量触发)">
+      <NFormItem :label="t('nodeForm.tags')">
         <NDynamicTags v-model:value="form.tags" />
       </NFormItem>
 
-      <NFormItem label="备注说明">
-        <NInput v-model:value="form.description" placeholder="可选：机房位置、用途等" />
+      <NFormItem :label="t('nodeForm.description')">
+        <NInput v-model:value="form.description" :placeholder="t('nodeForm.descPlaceholder')" />
       </NFormItem>
 
       <template v-if="form.mode === 'agent' && !isEdit">
         <NAlert type="info" :show-icon="true">
-          创建后可在节点列表点击「接入命令」，一键复制 Linux / macOS / Windows 的启动与开机自启命令。Agent 主动连回中控，内网机无需开放任何入站端口。
+          {{ t('nodeForm.agentTip') }}
         </NAlert>
       </template>
 
       <template v-if="form.mode === 'ssh'">
         <NGrid :cols="3" :x-gap="12">
           <NGi :span="2">
-            <NFormItem label="SSH 主机 / IP" required>
+            <NFormItem :label="t('nodeForm.sshHost')" required>
               <NInput v-model:value="form.ssh_host" placeholder="192.168.1.20" />
             </NFormItem>
           </NGi>
           <NGi>
-            <NFormItem label="端口">
+            <NFormItem :label="t('nodeForm.sshPort')">
               <NInputNumber v-model:value="form.ssh_port" :min="1" :max="65535" style="width: 100%" />
             </NFormItem>
           </NGi>
@@ -227,15 +229,15 @@ async function onTestSSH() {
 
         <NGrid :cols="2" :x-gap="12">
           <NGi>
-            <NFormItem label="SSH 用户名">
+            <NFormItem :label="t('nodeForm.sshUser')">
               <NInput v-model:value="form.ssh_user" placeholder="root" />
             </NFormItem>
           </NGi>
           <NGi>
-            <NFormItem label="认证方式">
+            <NFormItem :label="t('nodeForm.sshAuthType')">
               <NRadioGroup v-model:value="form.ssh_auth_type">
-                <NRadioButton value="password">密码</NRadioButton>
-                <NRadioButton value="key">私钥</NRadioButton>
+                <NRadioButton value="password">{{ t('nodeForm.authPassword') }}</NRadioButton>
+                <NRadioButton value="key">{{ t('nodeForm.authKey') }}</NRadioButton>
               </NRadioGroup>
             </NFormItem>
           </NGi>
@@ -243,19 +245,19 @@ async function onTestSSH() {
 
         <NFormItem
           v-if="form.ssh_auth_type === 'password'"
-          :label="isEdit && node?.has_ssh_password ? 'SSH 密码 (已保存，留空表示保持不变)' : 'SSH 密码'"
+          :label="isEdit && node?.has_ssh_password ? t('nodeForm.sshPasswordKeep') : t('nodeForm.sshPassword')"
         >
           <NInput
             v-model:value="form.ssh_password"
             type="password"
             show-password-on="click"
-            placeholder="密码会经 AES-256-GCM 加密存储"
+            :placeholder="t('nodeForm.sshPasswordPlaceholder')"
           />
         </NFormItem>
 
         <template v-else>
           <NFormItem
-            :label="isEdit && node?.has_ssh_private_key ? 'SSH 私钥 (已保存，留空表示保持不变)' : 'SSH 私钥 (PEM 格式)'"
+            :label="isEdit && node?.has_ssh_private_key ? t('nodeForm.sshKeyKeep') : t('nodeForm.sshKey')"
           >
             <NInput
               v-model:value="form.ssh_private_key"
@@ -266,7 +268,7 @@ async function onTestSSH() {
             />
           </NFormItem>
           <NFormItem
-            :label="isEdit && node?.has_ssh_passphrase ? '私钥口令 (已保存，留空不变)' : '私钥口令 (可选)'"
+            :label="isEdit && node?.has_ssh_passphrase ? t('nodeForm.sshPassphraseKeep') : t('nodeForm.sshPassphrase')"
           >
             <NInput v-model:value="form.ssh_passphrase" type="password" show-password-on="click" />
           </NFormItem>
@@ -283,13 +285,13 @@ async function onTestSSH() {
             secondary
             @click="onTestSSH"
           >
-            测试 SSH 连通性
+            {{ t('nodeForm.testSSH') }}
           </NButton>
-          <NText v-else depth="3" style="font-size: 12px">所有敏感凭证均加密保存</NText>
+          <NText v-else depth="3" style="font-size: 12px">{{ t('nodeForm.encryptHint') }}</NText>
         </div>
         <NSpace>
-          <NButton @click="emit('update:show', false)">取消</NButton>
-          <NButton type="primary" :loading="saving" @click="onSave">保存节点</NButton>
+          <NButton @click="emit('update:show', false)">{{ t('common.cancel') }}</NButton>
+          <NButton type="primary" :loading="saving" @click="onSave">{{ t('nodeForm.saveNode') }}</NButton>
         </NSpace>
       </NSpace>
     </template>

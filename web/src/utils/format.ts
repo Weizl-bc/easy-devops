@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 export function formatTime(iso?: string | null): string {
   if (!iso) return '-'
   const d = new Date(iso)
@@ -7,13 +9,13 @@ export function formatTime(iso?: string | null): string {
 }
 
 export function formatRelative(iso?: string | null): string {
-  if (!iso) return '从未上报'
+  if (!iso) return t('format.neverReported')
   const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
-  if (diff < 5) return '刚刚'
-  if (diff < 60) return `${diff} 秒前`
-  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`
-  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`
-  return `${Math.floor(diff / 86400)} 天前`
+  if (diff < 5) return t('format.justNow')
+  if (diff < 60) return t('format.secondsAgo', { n: diff })
+  if (diff < 3600) return t('format.minutesAgo', { n: Math.floor(diff / 60) })
+  if (diff < 86400) return t('format.hoursAgo', { n: Math.floor(diff / 3600) })
+  return t('format.daysAgo', { n: Math.floor(diff / 86400) })
 }
 
 export function formatDuration(ms?: number): string {
@@ -38,18 +40,18 @@ export function formatBytes(bytes?: number): string {
   return `${v.toFixed(i === 0 ? 0 : 2)} ${units[i]}`
 }
 
-export function triggerTypeLabel(t: string): string {
-  switch (t) {
+export function triggerTypeLabel(type: string): string {
+  switch (type) {
     case 'manual':
-      return '手动触发'
+      return t('format.trigger.manual')
     case 'api':
-      return 'API 触发'
+      return t('format.trigger.api')
     case 'cron':
-      return '定时任务'
+      return t('format.trigger.cron')
     case 'retry':
-      return '失败重试'
+      return t('format.trigger.retry')
     default:
-      return t
+      return type
   }
 }
 
@@ -70,28 +72,28 @@ export function osLabel(os?: string): string {
 export function modeLabel(mode: string): string {
   switch (mode) {
     case 'local':
-      return '本机中控'
+      return t('format.mode.local')
     case 'agent':
-      return 'Agent'
+      return t('format.mode.agent')
     case 'ssh':
-      return 'SSH 免装'
+      return t('format.mode.ssh')
     default:
       return mode
   }
 }
 
-export function notifyTypeLabel(t: string): string {
-  switch (t) {
+export function notifyTypeLabel(type: string): string {
+  switch (type) {
     case 'webhook':
-      return '通用 Webhook'
+      return t('format.notify.webhook')
     case 'dingtalk':
-      return '钉钉机器人'
+      return t('format.notify.dingtalk')
     case 'feishu':
-      return '飞书机器人'
+      return t('format.notify.feishu')
     case 'wecom':
-      return '企业微信'
+      return t('format.notify.wecom')
     default:
-      return t
+      return type
   }
 }
 

@@ -24,12 +24,14 @@ import { RotateCcw, Square } from 'lucide-vue-next'
 import { api, buildExecutionWSURL } from '../api'
 import LogViewer from '../components/LogViewer.vue'
 import StatusTag from '../components/StatusTag.vue'
+import { useI18n } from '../i18n'
 import type { Execution, StreamEvent } from '../types'
 import { formatDuration, formatTime, modeLabel, osLabel, triggerTypeLabel } from '../utils/format'
 
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
+const { t } = useI18n()
 
 const execID = computed(() => route.params.id as string)
 const loading = ref(true)
@@ -46,10 +48,10 @@ const hasFailedNodes = computed(() =>
 )
 
 const activeTitle = computed(() => {
-  if (selectedTarget.value === 'pre') return '前置准备步骤 (中控本机)'
+  if (selectedTarget.value === 'pre') return t('executionDetail.preStepTitle')
   const ne = exec.value?.node_executions?.find((n) => n.id === selectedTarget.value)
   if (ne) return `${ne.node_name} (${osLabel(ne.os_type)} / ${ne.shell})`
-  return '执行日志'
+  return t('executionDetail.defaultLogTitle')
 })
 
 const activeLog = computed(() => logs[selectedTarget.value] || '')
@@ -65,7 +67,7 @@ async function loadExecution() {
     }
     connectWS()
   } catch (e: any) {
-    message.error(e.message || '加载执行详情失败')
+    message.error(e.message || t('executionDetail.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -116,16 +118,16 @@ onUnmounted(() => {
 async function onCancel() {
   try {
     await api.post(`/api/v1/executions/${execID.value}/cancel`)
-    message.info('已发送终止信号')
+    message.info(t('executionDetail.cancelSent'))
   } catch (e: any) {
-    message.error(e.message || '终止失败')
+    message.error(e.message || t('executionDetail.cancelFailed'))
   }
 }
 
 async function onRetryFailed() {
   try {
     const nextExec = await api.post<Execution>(`/api/v1/executions/${execID.value}/retry-failed`)
-    message.success('已发起失败节点重试')
+    message.success(t('executionDetail.retryStarted'))
     router.push(`/executions/${nextExec.id}`)
     setTimeout(() => {
       Object.keys(logs).forEach((k) => delete logs[k])
@@ -133,7 +135,7 @@ async function onRetryFailed() {
       loadExecution()
     }, 50)
   } catch (e: any) {
-    message.error(e.message || '重试失败')
+    message.error(e.message || t('executionDetail.retryFailed'))
   }
 }
 </script>
@@ -142,7 +144,7 @@ async function onRetryFailed() {
   <NSpin :show="loading">
     <NSpace vertical :size="16">
       <NPageHeader
-        :title="exec ? `${exec.job_name}` : '执行详情'"
+        :title="exec ? `${exec.job_name}` : t('executionDetail.title')"
         :subtitle="exec?.id"
         @back="router.push('/executions')"
       >
@@ -153,10 +155,10 @@ async function onRetryFailed() {
               <template #trigger>
                 <NButton type="error" secondary size="small">
                   <template #icon><NIcon :size="14"><Square /></NIcon></template>
-                  终止执行
+                  {{ t('executionDetail.cancelBtn') }}
                 </NButton>
               </template>
-              确定终止正在执行的进程？
+              {{ t('executionDetail.cancelConfirm') }}
             </NPopconfirm>
             <NButton
               v-if="!isRunning && hasFailedNodes"
@@ -165,7 +167,7 @@ async function onRetryFailed() {
               @click="onRetryFailed"
             >
               <template #icon><NIcon :size="14"><RotateCcw /></NIcon></template>
-              仅重试失败节点
+              {{ t('executionDetail.retryBtn') }}
             </NButton>
           </NSpace>
         </template>
@@ -173,16 +175,16 @@ async function onRetryFailed() {
 
       <NCard v-if="exec" size="small">
         <NDescriptions :column="4" size="small" label-placement="top">
-          <NDescriptionsItem label="触发方式">
+          <NDescriptionsItem :label="t('executionDetail.triggerType')">
             <NTag size="small" :bordered="false">{{ triggerTypeLabel(exec.trigger_type) }}</NTag>
             <NText depth="3" style="font-size: 12px; margin-left: 6px">{{ exec.trigger_source }}</NText>
           </NDescriptionsItem>
-          <NDescriptionsItem label="节点汇总">
-            成功 {{ exec.success_nodes }} / 失败 {{ exec.failed_nodes }} / 总计 {{ exec.total_nodes }}
+          <NDescriptionsItem :label="t('executionDetail.nodeSummary')">
+            {{ t('executionDetail.nodeSummaryValue', { success: exec.success_nodes, failed: exec.failed_nodes, total: exec.total_nodes }) }}
           </NDescriptionsItem>
-          <NDescriptionsItem label="开始时间">{{ formatTime(exec.started_at) }}</NDescriptionsItem>
-          <NDescriptionsItem label="总耗时">{{ formatDuration(exec.duration_ms) }}</NDescriptionsItem>
-          <NDescriptionsItem v-if="Object.keys(exec.params || {}).length" label="触发参数" :span="4">
+          <NDescriptionsItem :label="t('executionDetail.startedAt')">{{ formatTime(exec.started_at) }}</NDescriptionsItem>
+          <NDescriptionsItem :label="t('executionDetail.totalDuration')">{{ formatDuration(exec.duration_ms) }}</NDescriptionsItem>
+          <NDescriptionsItem v-if="Object.keys(exec.params || {}).length" :label="t('executionDetail.params')" :span="4">
             <NSpace :size="6" wrap>
               <NTag v-for="(v, k) in exec.params" :key="k" size="small" :bordered="false" type="info">
                 {{ k }}={{ v }}
@@ -194,14 +196,14 @@ async function onRetryFailed() {
 
       <NGrid :cols="4" :x-gap="16" :y-gap="16" responsive="screen" item-responsive>
         <NGi span="4 l:1">
-          <NCard title="执行步骤 / 节点" size="small" content-style="padding: 4px 8px;">
+          <NCard :title="t('executionDetail.stepsCard')" size="small" content-style="padding: 4px 8px;">
             <NList hoverable clickable>
               <NListItem
                 v-if="exec?.pre_status"
                 :style="selectedTarget === 'pre' ? 'background:#eff6ff;border-radius:6px' : ''"
                 @click="selectedTarget = 'pre'"
               >
-                <NThing title="前置准备步骤" description="中控本机 · 产物分发">
+                <NThing :title="t('executionDetail.preStepShort')" :description="t('executionDetail.preStepDesc')">
                   <template #header-extra>
                     <StatusTag :status="exec.pre_status" />
                   </template>

@@ -28,23 +28,26 @@ import {
   User,
 } from 'lucide-vue-next'
 import { clearToken } from '../api'
+import { useI18n, type MessageKey } from '../i18n'
+import LanguageSwitcher from './LanguageSwitcher.vue'
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 const collapsed = ref(false)
 
 function renderIcon(icon: Component) {
   return () => h(NIcon, null, { default: () => h(icon) })
 }
 
-const menuOptions: MenuOption[] = [
-  { label: '仪表盘', key: '/', icon: renderIcon(LayoutDashboard) },
-  { label: '节点管理', key: '/nodes', icon: renderIcon(Server) },
-  { label: '部署任务', key: '/jobs', icon: renderIcon(Rocket) },
-  { label: '触发记录', key: '/executions', icon: renderIcon(History) },
-  { label: '离线产物分发', key: '/artifacts', icon: renderIcon(Package) },
-  { label: '系统设置', key: '/settings', icon: renderIcon(Settings) },
-]
+const menuOptions = computed<MenuOption[]>(() => [
+  { label: t('nav.dashboard'), key: '/', icon: renderIcon(LayoutDashboard) },
+  { label: t('nav.nodes'), key: '/nodes', icon: renderIcon(Server) },
+  { label: t('nav.jobs'), key: '/jobs', icon: renderIcon(Rocket) },
+  { label: t('nav.executions'), key: '/executions', icon: renderIcon(History) },
+  { label: t('nav.artifacts'), key: '/artifacts', icon: renderIcon(Package) },
+  { label: t('nav.settings'), key: '/settings', icon: renderIcon(Settings) },
+])
 
 const activeKey = computed(() => {
   const p = route.path
@@ -57,13 +60,16 @@ const activeKey = computed(() => {
   return p
 })
 
-const pageTitle = computed(() => (route.meta.title as string) || 'Easy-DevOps')
+const pageTitle = computed(() => {
+  const key = route.meta.titleKey as MessageKey | undefined
+  return key ? t(key) : 'Easy-DevOps'
+})
 
-const userMenuOptions: DropdownOption[] = [
-  { label: '系统设置', key: 'settings', icon: renderIcon(Settings) },
+const userMenuOptions = computed<DropdownOption[]>(() => [
+  { label: t('nav.settings'), key: 'settings', icon: renderIcon(Settings) },
   { type: 'divider', key: 'd1' },
-  { label: '退出登录', key: 'logout', icon: renderIcon(LogOut) },
-]
+  { label: t('layout.logout'), key: 'logout', icon: renderIcon(LogOut) },
+])
 
 function onMenuSelect(key: string) {
   router.push(key)
@@ -103,7 +109,7 @@ function onUserSelect(key: string) {
         </div>
         <div v-if="!collapsed" class="overflow-hidden whitespace-nowrap">
           <div class="text-white font-semibold text-sm leading-tight">Easy-DevOps</div>
-          <div class="text-slate-400 text-[11px] leading-tight">轻量跨平台运维台</div>
+          <div class="text-slate-400 text-[11px] leading-tight">{{ t('layout.brandSubtitle') }}</div>
         </div>
       </div>
       <NMenu
@@ -125,18 +131,21 @@ function onUserSelect(key: string) {
       >
         <NSpace align="center" :size="10">
           <NText strong style="font-size: 16px">{{ pageTitle }}</NText>
-          <NTag size="small" type="info" :bordered="false">单文件中控 · 离线内网调度</NTag>
+          <NTag size="small" type="info" :bordered="false">{{ t('layout.headerTag') }}</NTag>
         </NSpace>
-        <NDropdown :options="userMenuOptions" @select="onUserSelect">
-          <NButton quaternary>
-            <NSpace align="center" :size="8">
-              <NAvatar round :size="26" color="#2563eb">
-                <NIcon :size="14"><User /></NIcon>
-              </NAvatar>
-              <span>管理员</span>
-            </NSpace>
-          </NButton>
-        </NDropdown>
+        <NSpace align="center" :size="8">
+          <LanguageSwitcher />
+          <NDropdown :options="userMenuOptions" @select="onUserSelect">
+            <NButton quaternary>
+              <NSpace align="center" :size="8">
+                <NAvatar round :size="26" color="#2563eb">
+                  <NIcon :size="14"><User /></NIcon>
+                </NAvatar>
+                <span>{{ t('layout.admin') }}</span>
+              </NSpace>
+            </NButton>
+          </NDropdown>
+        </NSpace>
       </NLayoutHeader>
 
       <NLayoutContent

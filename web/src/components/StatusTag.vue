@@ -13,35 +13,39 @@ import {
   XCircle,
 } from 'lucide-vue-next'
 
+import { useI18n } from '../i18n'
+
 const props = defineProps<{
   status: string
   size?: 'small' | 'medium' | 'large'
 }>()
 
+const { t } = useI18n()
+
 const meta = computed(() => {
   switch (props.status) {
     case 'online':
-      return { label: '在线', type: 'success' as const, icon: Wifi, spin: false }
+      return { label: t('status.online'), type: 'success' as const, icon: Wifi, spin: false }
     case 'offline':
-      return { label: '离线', type: 'default' as const, icon: WifiOff, spin: false }
+      return { label: t('status.offline'), type: 'default' as const, icon: WifiOff, spin: false }
     case 'pending':
-      return { label: '等待中', type: 'default' as const, icon: Clock, spin: false }
+      return { label: t('status.pending'), type: 'default' as const, icon: Clock, spin: false }
     case 'running':
-      return { label: '执行中', type: 'info' as const, icon: Loader2, spin: true }
+      return { label: t('status.running'), type: 'info' as const, icon: Loader2, spin: true }
     case 'success':
-      return { label: '成功', type: 'success' as const, icon: CheckCircle2, spin: false }
+      return { label: t('status.success'), type: 'success' as const, icon: CheckCircle2, spin: false }
     case 'partial_failed':
-      return { label: '部分失败', type: 'warning' as const, icon: AlertTriangle, spin: false }
+      return { label: t('status.partial_failed'), type: 'warning' as const, icon: AlertTriangle, spin: false }
     case 'failed':
-      return { label: '失败', type: 'error' as const, icon: XCircle, spin: false }
+      return { label: t('status.failed'), type: 'error' as const, icon: XCircle, spin: false }
     case 'cancelled':
-      return { label: '已取消', type: 'warning' as const, icon: Ban, spin: false }
+      return { label: t('status.cancelled'), type: 'warning' as const, icon: Ban, spin: false }
     case 'timeout':
-      return { label: '超时', type: 'error' as const, icon: Clock, spin: false }
+      return { label: t('status.timeout'), type: 'error' as const, icon: Clock, spin: false }
     case 'interrupted':
-      return { label: '已中断', type: 'warning' as const, icon: AlertTriangle, spin: false }
+      return { label: t('status.interrupted'), type: 'warning' as const, icon: AlertTriangle, spin: false }
     case 'skipped':
-      return { label: '已跳过', type: 'default' as const, icon: MinusCircle, spin: false }
+      return { label: t('status.skipped'), type: 'default' as const, icon: MinusCircle, spin: false }
     default:
       return { label: props.status || '-', type: 'default' as const, icon: Clock, spin: false }
   }

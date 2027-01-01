@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { h, onMounted, reactive, ref } from 'vue'
+import { computed, h, onMounted, reactive, ref } from 'vue'
 import {
   NButton,
   NCard,
@@ -25,10 +25,12 @@ import {
 } from 'naive-ui'
 import { Plus, Send, Trash2, Pencil } from 'lucide-vue-next'
 import { api } from '../api'
+import { useI18n } from '../i18n'
 import type { NotificationChannel, SystemSettings } from '../types'
 import { formatBytes, notifyTypeLabel } from '../utils/format'
 
 const message = useMessage()
+const { t } = useI18n()
 const savingSettings = ref(false)
 const cleaning = ref(false)
 const settings = reactive<SystemSettings>({
@@ -61,12 +63,12 @@ const pwForm = reactive({
 })
 const savingPw = ref(false)
 
-const typeOptions = [
-  { label: '钉钉机器人', value: 'dingtalk' },
-  { label: '飞书机器人', value: 'feishu' },
-  { label: '企业微信机器人', value: 'wecom' },
-  { label: '通用 Webhook', value: 'webhook' },
-]
+const typeOptions = computed(() => [
+  { label: t('settings.typeDingtalk'), value: 'dingtalk' },
+  { label: t('settings.typeFeishu'), value: 'feishu' },
+  { label: t('settings.typeWecom'), value: 'wecom' },
+  { label: t('settings.typeWebhook'), value: 'webhook' },
+])
 
 async function loadAll() {
   try {
@@ -77,7 +79,7 @@ async function loadAll() {
     Object.assign(settings, st)
     channels.value = cs
   } catch (e: any) {
-    message.error(e.message || '加载设置失败')
+    message.error(e.message || t('settings.loadFailed'))
   }
 }
 
@@ -88,9 +90,9 @@ async function saveSettings() {
   try {
     const st = await api.put<SystemSettings>('/api/v1/settings', settings)
     Object.assign(settings, st)
-    message.success('系统设置已保存')
+    message.success(t('settings.saved'))
   } catch (e: any) {
-    message.error(e.message || '保存失败')
+    message.error(e.message || t('common.saveFailed'))
   } finally {
     savingSettings.value = false
   }
@@ -106,11 +108,16 @@ async function cleanupNow() {
       artifacts_freed_bytes: number
     }>('/api/v1/settings/cleanup-now')
     message.success(
-      `清理完成：日志目录 ${res.logs_removed} 个（释放 ${formatBytes(res.logs_freed_bytes)}），产物 ${res.artifacts_removed} 个（释放 ${formatBytes(res.artifacts_freed_bytes)}）`,
+      t('settings.cleanupDone', {
+        logs: res.logs_removed,
+        logBytes: formatBytes(res.logs_freed_bytes),
+        artifacts: res.artifacts_removed,
+        artifactBytes: formatBytes(res.artifacts_freed_bytes),
+      }),
     )
     loadAll()
   } catch (e: any) {
-    message.error(e.message || '清理失败')
+    message.error(e.message || t('settings.cleanupFailed'))
   } finally {
     cleaning.value = false
   }
@@ -138,51 +145,51 @@ function openEditCh(ch: NotificationChannel) {
 
 async function saveChannel() {
   if (!chForm.name.trim() || !chForm.url.trim()) {
-    message.warning('请填写渠道名称与 Webhook 地址')
+    message.warning(t('settings.channelRequired'))
     return
   }
   try {
     if (editingCh.value) {
       await api.put(`/api/v1/notifications/${editingCh.value.id}`, chForm)
-      message.success('通知渠道已更新')
+      message.success(t('settings.channelUpdated'))
     } else {
       await api.post('/api/v1/notifications', chForm)
-      message.success('通知渠道已添加')
+      message.success(t('settings.channelCreated'))
     }
     showChannelModal.value = false
     loadAll()
   } catch (e: any) {
-    message.error(e.message || '保存失败')
+    message.error(e.message || t('common.saveFailed'))
   }
 }
 
 async function testChannel(ch: NotificationChannel) {
   try {
     const res = await api.post<{ ok: boolean; error?: string }>(`/api/v1/notifications/${ch.id}/test`)
-    if (res.ok) message.success('测试消息已发送')
-    else message.error(`发送失败：${res.error}`)
+    if (res.ok) message.success(t('settings.channelTestOk'))
+    else message.error(t('settings.channelTestFail', { error: res.error || '' }))
   } catch (e: any) {
-    message.error(e.message || '测试失败')
+    message.error(e.message || t('common.testFailed'))
   }
 }
 
 async function deleteChannel(ch: NotificationChannel) {
   try {
     await api.del(`/api/v1/notifications/${ch.id}`)
-    message.success('已删除')
+    message.success(t('common.deleted'))
     loadAll()
   } catch (e: any) {
-    message.error(e.message || '删除失败')
+    message.error(e.message || t('common.deleteFailed'))
   }
 }
 
 async function changePassword() {
   if (pwForm.new_password.length < 6) {
-    message.warning('新密码至少 6 位')
+    message.warning(t('settings.newPasswordTooShort'))
     return
   }
   if (pwForm.new_password !== pwForm.confirm_password) {
-    message.warning('两次输入的新密码不一致')
+    message.warning(t('settings.newPasswordMismatch'))
     return
   }
   savingPw.value = true
@@ -191,38 +198,38 @@ async function changePassword() {
       old_password: pwForm.old_password,
       new_password: pwForm.new_password,
     })
-    message.success('密码修改成功')
+    message.success(t('settings.passwordUpdated'))
     pwForm.old_password = ''
     pwForm.new_password = ''
     pwForm.confirm_password = ''
   } catch (e: any) {
-    message.error(e.message || '修改失败')
+    message.error(e.message || t('settings.passwordUpdateFailed'))
   } finally {
     savingPw.value = false
   }
 }
 
-const chColumns: DataTableColumns<NotificationChannel> = [
-  { title: '渠道名称', key: 'name', minWidth: 160 },
+const chColumns = computed<DataTableColumns<NotificationChannel>>(() => [
+  { title: t('settings.channelName'), key: 'name', minWidth: 160 },
   {
-    title: '类型',
+    title: t('settings.channelType'),
     key: 'type',
     width: 130,
     render: (row) => h(NTag, { size: 'small', bordered: false, type: 'info' }, { default: () => notifyTypeLabel(row.type) }),
   },
   {
-    title: '状态',
+    title: t('settings.channelStatus'),
     key: 'enabled',
     width: 90,
     render: (row) =>
       h(
         NTag,
         { size: 'small', bordered: false, type: row.enabled ? 'success' : 'default' },
-        { default: () => (row.enabled ? '启用' : '停用') },
+        { default: () => (row.enabled ? t('common.enabled') : t('common.disabled')) },
       ),
   },
   {
-    title: '操作',
+    title: t('common.actions'),
     key: 'actions',
     width: 200,
     render: (row) =>
@@ -234,12 +241,12 @@ const chColumns: DataTableColumns<NotificationChannel> = [
             h(
               NButton,
               { size: 'tiny', secondary: true, onClick: () => testChannel(row) },
-              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Send) }), default: () => '测试' },
+              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Send) }), default: () => t('common.test') },
             ),
             h(
               NButton,
               { size: 'tiny', quaternary: true, onClick: () => openEditCh(row) },
-              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Pencil) }), default: () => '编辑' },
+              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Pencil) }), default: () => t('common.edit') },
             ),
             h(
               NPopconfirm,
@@ -251,111 +258,111 @@ const chColumns: DataTableColumns<NotificationChannel> = [
                     { size: 'tiny', quaternary: true, type: 'error' },
                     { icon: () => h(NIcon, { size: 12 }, { default: () => h(Trash2) }) },
                   ),
-                default: () => `确定删除「${row.name}」？`,
+                default: () => t('settings.channelDeleteConfirm', { name: row.name }),
               },
             ),
           ],
         },
       ),
   },
-]
+])
 </script>
 
 <template>
   <NTabs type="line" animated>
-    <NTabPane name="general" tab="基础与存储策略">
+    <NTabPane name="general" :tab="t('settings.tabGeneral')">
       <NSpace vertical :size="16">
         <NGrid :cols="4" :x-gap="16" responsive="screen" item-responsive>
           <NGi span="4 m:2 l:1">
             <NCard size="small">
-              <NStatistic label="当前数据库引擎" :value="settings.db_driver === 'mysql' ? 'MySQL' : 'SQLite'" />
+              <NStatistic :label="t('settings.dbEngine')" :value="settings.db_driver === 'mysql' ? 'MySQL' : 'SQLite'" />
             </NCard>
           </NGi>
           <NGi span="4 m:2 l:1">
             <NCard size="small">
-              <NStatistic label="当前日志占用空间" :value="formatBytes(settings.log_used_bytes)" />
+              <NStatistic :label="t('settings.logUsed')" :value="formatBytes(settings.log_used_bytes)" />
             </NCard>
           </NGi>
           <NGi span="4 m:2 l:1">
             <NCard size="small">
-              <NStatistic label="当前产物占用空间" :value="formatBytes(settings.artifact_used_bytes)" />
+              <NStatistic :label="t('settings.artifactUsed')" :value="formatBytes(settings.artifact_used_bytes)" />
             </NCard>
           </NGi>
           <NGi span="4 m:2 l:1">
             <NCard size="small">
-              <NStatistic label="托管产物文件数" :value="settings.artifact_file_count ?? 0" />
+              <NStatistic :label="t('settings.artifactCount')" :value="settings.artifact_file_count ?? 0" />
             </NCard>
           </NGi>
         </NGrid>
 
-        <NCard size="small" title="网络地址与自动清理配置">
+        <NCard size="small" :title="t('settings.networkCard')">
           <NForm label-placement="top" :model="settings">
             <NGrid :cols="2" :x-gap="16">
               <NGi>
-                <NFormItem label="中控内网地址 (用于 Agent 接入 & 内网产物下载)">
-                  <NInput v-model:value="settings.internal_url" placeholder="例如：http://10.0.0.10:8080" />
+                <NFormItem :label="t('settings.internalUrl')">
+                  <NInput v-model:value="settings.internal_url" :placeholder="t('settings.internalUrlPlaceholder')" />
                 </NFormItem>
               </NGi>
               <NGi>
-                <NFormItem label="中控外网地址 (可选，用于 Webhook 示例)">
-                  <NInput v-model:value="settings.external_url" placeholder="例如：https://deploy.example.com" />
+                <NFormItem :label="t('settings.externalUrl')">
+                  <NInput v-model:value="settings.external_url" :placeholder="t('settings.externalUrlPlaceholder')" />
                 </NFormItem>
               </NGi>
               <NGi>
-                <NFormItem label="日志保留天数">
+                <NFormItem :label="t('settings.logRetentionDays')">
                   <NInputNumber v-model:value="settings.log_retention_days" :min="1" :max="3650" style="width: 100%" />
                 </NFormItem>
               </NGi>
               <NGi>
-                <NFormItem label="日志总容量上限 (MB)">
+                <NFormItem :label="t('settings.logMaxMb')">
                   <NInputNumber v-model:value="settings.log_max_mb" :min="10" :max="102400" style="width: 100%" />
                 </NFormItem>
               </NGi>
               <NGi>
-                <NFormItem label="未固定产物过期时间 (小时)">
+                <NFormItem :label="t('settings.artifactTtlHours')">
                   <NInputNumber v-model:value="settings.artifact_ttl_hours" :min="1" :max="8760" style="width: 100%" />
                 </NFormItem>
               </NGi>
               <NGi>
-                <NFormItem label="产物总容量上限 (MB)">
+                <NFormItem :label="t('settings.artifactMaxMb')">
                   <NInputNumber v-model:value="settings.artifact_max_mb" :min="50" :max="512000" style="width: 100%" />
                 </NFormItem>
               </NGi>
             </NGrid>
             <NSpace :size="10">
-              <NButton type="primary" :loading="savingSettings" @click="saveSettings">保存设置</NButton>
-              <NButton secondary :loading="cleaning" @click="cleanupNow">立即执行一次空间清理</NButton>
+              <NButton type="primary" :loading="savingSettings" @click="saveSettings">{{ t('settings.saveSettings') }}</NButton>
+              <NButton secondary :loading="cleaning" @click="cleanupNow">{{ t('settings.cleanupNow') }}</NButton>
             </NSpace>
           </NForm>
         </NCard>
       </NSpace>
     </NTabPane>
 
-    <NTabPane name="notifications" tab="通知渠道">
-      <NCard size="small" title="告警 / 部署结果通知渠道">
+    <NTabPane name="notifications" :tab="t('settings.tabNotifications')">
+      <NCard size="small" :title="t('settings.channelCard')">
         <template #header-extra>
           <NButton size="small" type="primary" @click="openAddCh">
             <template #icon><NIcon :size="14"><Plus /></NIcon></template>
-            新增渠道
+            {{ t('settings.addChannel') }}
           </NButton>
         </template>
         <NDataTable :columns="chColumns" :data="channels" :bordered="false" :row-key="(r: NotificationChannel) => r.id" />
       </NCard>
     </NTabPane>
 
-    <NTabPane name="security" tab="账号安全">
-      <NCard size="small" title="修改管理员密码" style="max-width: 480px">
+    <NTabPane name="security" :tab="t('settings.tabSecurity')">
+      <NCard size="small" :title="t('settings.passwordCard')" style="max-width: 480px">
         <NForm label-placement="top" :model="pwForm">
-          <NFormItem label="原密码">
+          <NFormItem :label="t('settings.oldPassword')">
             <NInput v-model:value="pwForm.old_password" type="password" show-password-on="click" />
           </NFormItem>
-          <NFormItem label="新密码 (至少 6 位)">
+          <NFormItem :label="t('settings.newPassword')">
             <NInput v-model:value="pwForm.new_password" type="password" show-password-on="click" />
           </NFormItem>
-          <NFormItem label="确认新密码">
+          <NFormItem :label="t('settings.confirmNewPassword')">
             <NInput v-model:value="pwForm.confirm_password" type="password" show-password-on="click" />
           </NFormItem>
-          <NButton type="primary" :loading="savingPw" @click="changePassword">更新密码</NButton>
+          <NButton type="primary" :loading="savingPw" @click="changePassword">{{ t('settings.updatePassword') }}</NButton>
         </NForm>
       </NCard>
     </NTabPane>
@@ -364,30 +371,30 @@ const chColumns: DataTableColumns<NotificationChannel> = [
   <NModal
     v-model:show="showChannelModal"
     preset="card"
-    :title="editingCh ? '编辑通知渠道' : '新增通知渠道'"
+    :title="editingCh ? t('settings.editChannel') : t('settings.addChannel')"
     style="width: 540px; max-width: 94vw"
   >
     <NForm label-placement="top" :model="chForm">
-      <NFormItem label="渠道名称" required>
-        <NInput v-model:value="chForm.name" placeholder="例如：运维告警群" />
+      <NFormItem :label="t('settings.channelName')" required>
+        <NInput v-model:value="chForm.name" :placeholder="t('settings.channelNamePlaceholder')" />
       </NFormItem>
-      <NFormItem label="类型">
+      <NFormItem :label="t('settings.channelType')">
         <NSelect v-model:value="chForm.type" :options="typeOptions" />
       </NFormItem>
       <NFormItem label="Webhook URL" required>
         <NInput v-model:value="chForm.url" placeholder="https://oapi.dingtalk.com/robot/send?access_token=..." />
       </NFormItem>
-      <NFormItem :label="editingCh?.has_secret ? '加签密钥 Secret (已保存，留空不变)' : '加签密钥 Secret (可选)'">
+      <NFormItem :label="editingCh?.has_secret ? t('settings.channelSecretKeep') : t('settings.channelSecret')">
         <NInput v-model:value="chForm.secret" type="password" show-password-on="click" />
       </NFormItem>
-      <NFormItem label="是否启用">
+      <NFormItem :label="t('settings.channelEnabled')">
         <NSwitch v-model:value="chForm.enabled" />
       </NFormItem>
     </NForm>
     <template #footer>
       <NSpace justify="end">
-        <NButton @click="showChannelModal = false">取消</NButton>
-        <NButton type="primary" @click="saveChannel">保存</NButton>
+        <NButton @click="showChannelModal = false">{{ t('common.cancel') }}</NButton>
+        <NButton type="primary" @click="saveChannel">{{ t('common.save') }}</NButton>
       </NSpace>
     </template>
   </NModal>

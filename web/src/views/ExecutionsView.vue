@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { h, onMounted, ref } from 'vue'
+import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NButton,
@@ -18,11 +18,13 @@ import {
 import { Eye, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { api } from '../api'
 import StatusTag from '../components/StatusTag.vue'
+import { useI18n } from '../i18n'
 import type { Execution, Job } from '../types'
 import { formatDuration, formatTime, triggerTypeLabel } from '../utils/format'
 
 const router = useRouter()
 const message = useMessage()
+const { t } = useI18n()
 const loading = ref(false)
 const items = ref<Execution[]>([])
 const jobs = ref<Job[]>([])
@@ -34,22 +36,22 @@ const jobFilter = ref<string | null>(null)
 const statusFilter = ref<string | null>(null)
 const triggerFilter = ref<string | null>(null)
 
-const statusOptions = [
-  { label: '执行中', value: 'running' },
-  { label: '成功', value: 'success' },
-  { label: '部分失败', value: 'partial_failed' },
-  { label: '失败', value: 'failed' },
-  { label: '超时', value: 'timeout' },
-  { label: '已取消', value: 'cancelled' },
-  { label: '已中断', value: 'interrupted' },
-]
+const statusOptions = computed(() => [
+  { label: t('status.running'), value: 'running' },
+  { label: t('status.success'), value: 'success' },
+  { label: t('status.partial_failed'), value: 'partial_failed' },
+  { label: t('status.failed'), value: 'failed' },
+  { label: t('status.timeout'), value: 'timeout' },
+  { label: t('status.cancelled'), value: 'cancelled' },
+  { label: t('status.interrupted'), value: 'interrupted' },
+])
 
-const triggerOptions = [
-  { label: '手动触发', value: 'manual' },
-  { label: 'API 触发', value: 'api' },
-  { label: '定时任务', value: 'cron' },
-  { label: '失败重试', value: 'retry' },
-]
+const triggerOptions = computed(() => [
+  { label: t('format.trigger.manual'), value: 'manual' },
+  { label: t('format.trigger.api'), value: 'api' },
+  { label: t('format.trigger.cron'), value: 'cron' },
+  { label: t('format.trigger.retry'), value: 'retry' },
+])
 
 async function load() {
   loading.value = true
@@ -65,7 +67,7 @@ async function load() {
     items.value = res.items || []
     total.value = res.total || 0
   } catch (e: any) {
-    message.error(e.message || '加载失败')
+    message.error(e.message || t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -88,16 +90,16 @@ function onFilterChange() {
 async function onDelete(e: Execution) {
   try {
     await api.del(`/api/v1/executions/${e.id}`)
-    message.success('记录已删除')
+    message.success(t('executions.deleted'))
     load()
   } catch (err: any) {
-    message.error(err.message || '删除失败')
+    message.error(err.message || t('common.deleteFailed'))
   }
 }
 
-const columns: DataTableColumns<Execution> = [
+const columns = computed<DataTableColumns<Execution>>(() => [
   {
-    title: '任务名称',
+    title: t('executions.colJob'),
     key: 'job_name',
     minWidth: 180,
     render: (row) =>
@@ -108,13 +110,13 @@ const columns: DataTableColumns<Execution> = [
       ),
   },
   {
-    title: '状态',
+    title: t('executions.colStatus'),
     key: 'status',
     width: 110,
     render: (row) => h(StatusTag, { status: row.status }),
   },
   {
-    title: '触发方式 / 来源',
+    title: t('executions.colTrigger'),
     key: 'trigger_type',
     width: 180,
     render: (row) =>
@@ -130,7 +132,7 @@ const columns: DataTableColumns<Execution> = [
       ),
   },
   {
-    title: '节点结果',
+    title: t('executions.colNodes'),
     key: 'nodes',
     width: 140,
     render: (row) =>
@@ -139,28 +141,28 @@ const columns: DataTableColumns<Execution> = [
         { size: 4 },
         {
           default: () => [
-            h(NTag, { size: 'tiny', type: 'success', bordered: false }, { default: () => `成功 ${row.success_nodes}` }),
+            h(NTag, { size: 'tiny', type: 'success', bordered: false }, { default: () => t('executions.successCount', { n: row.success_nodes }) }),
             row.failed_nodes > 0
-              ? h(NTag, { size: 'tiny', type: 'error', bordered: false }, { default: () => `失败 ${row.failed_nodes}` })
+              ? h(NTag, { size: 'tiny', type: 'error', bordered: false }, { default: () => t('executions.failedCount', { n: row.failed_nodes }) })
               : null,
           ],
         },
       ),
   },
   {
-    title: '耗时',
+    title: t('executions.colDuration'),
     key: 'duration_ms',
     width: 90,
     render: (row) => formatDuration(row.duration_ms),
   },
   {
-    title: '开始时间',
+    title: t('executions.colStartedAt'),
     key: 'started_at',
     width: 170,
     render: (row) => formatTime(row.started_at),
   },
   {
-    title: '操作',
+    title: t('common.actions'),
     key: 'actions',
     width: 140,
     render: (row) =>
@@ -172,7 +174,7 @@ const columns: DataTableColumns<Execution> = [
             h(
               NButton,
               { size: 'tiny', type: 'primary', secondary: true, onClick: () => router.push(`/executions/${row.id}`) },
-              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Eye) }), default: () => '日志' },
+              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Eye) }), default: () => t('executions.logs') },
             ),
             h(
               NPopconfirm,
@@ -184,14 +186,14 @@ const columns: DataTableColumns<Execution> = [
                     { size: 'tiny', quaternary: true, type: 'error' },
                     { icon: () => h(NIcon, { size: 12 }, { default: () => h(Trash2) }) },
                   ),
-                default: () => '确定删除此条记录及其日志？',
+                default: () => t('executions.deleteConfirm'),
               },
             ),
           ],
         },
       ),
   },
-]
+])
 </script>
 
 <template>
@@ -203,7 +205,7 @@ const columns: DataTableColumns<Execution> = [
             v-model:value="jobFilter"
             clearable
             filterable
-            placeholder="筛选任务"
+            :placeholder="t('executions.filterJob')"
             :options="jobs.map((j) => ({ label: j.name, value: j.id }))"
             style="width: 220px"
             @update:value="onFilterChange"
@@ -211,7 +213,7 @@ const columns: DataTableColumns<Execution> = [
           <NSelect
             v-model:value="statusFilter"
             clearable
-            placeholder="筛选状态"
+            :placeholder="t('executions.filterStatus')"
             :options="statusOptions"
             style="width: 140px"
             @update:value="onFilterChange"
@@ -219,7 +221,7 @@ const columns: DataTableColumns<Execution> = [
           <NSelect
             v-model:value="triggerFilter"
             clearable
-            placeholder="筛选触发方式"
+            :placeholder="t('executions.filterTrigger')"
             :options="triggerOptions"
             style="width: 140px"
             @update:value="onFilterChange"
@@ -227,7 +229,7 @@ const columns: DataTableColumns<Execution> = [
         </NSpace>
         <NButton secondary :loading="loading" @click="load">
           <template #icon><NIcon :size="14"><RefreshCw /></NIcon></template>
-          刷新
+          {{ t('common.refresh') }}
         </NButton>
       </NSpace>
     </NCard>

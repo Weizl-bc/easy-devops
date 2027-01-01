@@ -1,14 +1,30 @@
 <script setup lang="ts">
+import { watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   NConfigProvider,
   NDialogProvider,
   NLoadingBarProvider,
   NMessageProvider,
   NNotificationProvider,
-  dateZhCN,
-  zhCN,
   type GlobalThemeOverrides,
 } from 'naive-ui'
+import { currentLocaleConfig, locale, t, type MessageKey } from './i18n'
+
+const route = useRoute()
+
+watch(
+  [locale, () => route.meta.titleKey],
+  () => {
+    const titleKey = route.meta.titleKey as MessageKey | undefined
+    if (titleKey) {
+      document.title = `${t(titleKey)} · Easy-DevOps`
+    } else {
+      document.title = `Easy-DevOps · ${t('common.appSubtitle')}`
+    }
+  },
+  { immediate: true },
+)
 
 const themeOverrides: GlobalThemeOverrides = {
   common: {
@@ -41,7 +57,11 @@ const themeOverrides: GlobalThemeOverrides = {
 </script>
 
 <template>
-  <NConfigProvider :locale="zhCN" :date-locale="dateZhCN" :theme-overrides="themeOverrides">
+  <NConfigProvider
+    :locale="currentLocaleConfig.naiveLocale"
+    :date-locale="currentLocaleConfig.naiveDateLocale"
+    :theme-overrides="themeOverrides"
+  >
     <NLoadingBarProvider>
       <NDialogProvider>
         <NNotificationProvider>

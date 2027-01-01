@@ -15,6 +15,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { Copy } from 'lucide-vue-next'
+import { useI18n } from '../i18n'
 import type { Job } from '../types'
 import { copyText } from '../utils/format'
 
@@ -25,6 +26,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:show': [v: boolean] }>()
 const message = useMessage()
+const { t } = useI18n()
 
 const endpoint = computed(() => {
   if (!props.job) return ''
@@ -58,7 +60,7 @@ const curlStatus = computed(() => {
 
 async function copy(text: string) {
   const ok = await copyText(text)
-  if (ok) message.success('已复制到剪贴板')
+  if (ok) message.success(t('common.copied'))
 }
 </script>
 
@@ -66,40 +68,40 @@ async function copy(text: string) {
   <NModal
     :show="show"
     preset="card"
-    :title="`API / Webhook 调用 - ${job?.name || ''}`"
+    :title="t('webhookModal.title', { name: job?.name || '' })"
     style="width: 720px; max-width: 94vw"
     @update:show="emit('update:show', $event)"
   >
     <NSpace v-if="job" vertical :size="14">
       <NAlert v-if="!job.webhook_enabled" type="warning" :show-icon="true">
-        此任务当前已关闭 API Webhook 触发，请在「编辑任务」中开启。
+        {{ t('webhookModal.disabledAlert') }}
       </NAlert>
       <NAlert v-if="job.has_hmac_secret" type="info" :show-icon="true">
-        已开启 HMAC-SHA256 签名校验，外部请求需携带请求头 <code>X-Signature-256: sha256=&lt;hex&gt;</code>。
+        {{ t('webhookModal.hmacAlert') }}
       </NAlert>
 
       <NDescriptions :column="1" bordered size="small" label-placement="left">
-        <NDescriptionsItem label="触发地址">
+        <NDescriptionsItem :label="t('webhookModal.endpoint')">
           <NText code>{{ endpoint }}</NText>
         </NDescriptionsItem>
-        <NDescriptionsItem label="专属 Token">
+        <NDescriptionsItem :label="t('webhookModal.token')">
           <NSpace align="center">
             <NText code>{{ job.webhook_token }}</NText>
-            <NButton size="tiny" secondary @click="copy(job.webhook_token)">复制 Token</NButton>
+            <NButton size="tiny" secondary @click="copy(job.webhook_token)">{{ t('webhookModal.copyToken') }}</NButton>
           </NSpace>
         </NDescriptionsItem>
-        <NDescriptionsItem label="IP 白名单">
-          {{ job.webhook_ip_whitelist || '不限制（建议在公网场景配置 CI IP）' }}
+        <NDescriptionsItem :label="t('webhookModal.ipWhitelist')">
+          {{ job.webhook_ip_whitelist || t('webhookModal.ipUnlimited') }}
         </NDescriptionsItem>
       </NDescriptions>
 
       <NTabs type="segment" animated>
-        <NTabPane name="async" tab="异步触发 (推荐)">
+        <NTabPane name="async" :tab="t('webhookModal.tabAsync')">
           <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-            <NText depth="3" style="font-size: 12px">立即返回 202 与 run_id，适合长耗时部署</NText>
+            <NText depth="3" style="font-size: 12px">{{ t('webhookModal.asyncHint') }}</NText>
             <NButton size="tiny" secondary @click="copy(curlAsync)">
               <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-              复制 curl
+              {{ t('webhookModal.copyCurl') }}
             </NButton>
           </NSpace>
           <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">
@@ -107,12 +109,12 @@ async function copy(text: string) {
           </div>
         </NTabPane>
 
-        <NTabPane name="sync" tab="同步等待结果">
+        <NTabPane name="sync" :tab="t('webhookModal.tabSync')">
           <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-            <NText depth="3" style="font-size: 12px">等待任务执行完成后直接返回最终结果 JSON</NText>
+            <NText depth="3" style="font-size: 12px">{{ t('webhookModal.syncHint') }}</NText>
             <NButton size="tiny" secondary @click="copy(curlSync)">
               <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-              复制 curl
+              {{ t('webhookModal.copyCurl') }}
             </NButton>
           </NSpace>
           <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">
@@ -120,12 +122,12 @@ async function copy(text: string) {
           </div>
         </NTabPane>
 
-        <NTabPane name="poll" tab="查询状态与日志">
+        <NTabPane name="poll" :tab="t('webhookModal.tabPoll')">
           <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-            <NText depth="3" style="font-size: 12px">供 GitHub Actions / GitLab CI 轮询状态与各节点日志</NText>
+            <NText depth="3" style="font-size: 12px">{{ t('webhookModal.pollHint') }}</NText>
             <NButton size="tiny" secondary @click="copy(curlStatus)">
               <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-              复制 curl
+              {{ t('webhookModal.copyCurl') }}
             </NButton>
           </NSpace>
           <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">

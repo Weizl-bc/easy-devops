@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { NAlert, NButton, NCode, NIcon, NModal, NSpace, NSpin, NTabPane, NTabs, NText, useMessage } from 'naive-ui'
 import { Copy, Download } from 'lucide-vue-next'
 import { api } from '../api'
+import { useI18n } from '../i18n'
 import type { InstallCommands, Node, PlatformInstallCmd } from '../types'
 import { copyText } from '../utils/format'
 
@@ -14,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:show': [v: boolean] }>()
 
 const message = useMessage()
+const { t } = useI18n()
 const loading = ref(false)
 const cmds = ref<InstallCommands | null>(null)
 
@@ -25,7 +27,7 @@ watch(
     try {
       cmds.value = await api.get<InstallCommands>(`/api/v1/nodes/${props.node.id}/install-cmd`)
     } catch (e: any) {
-      message.error(e.message || '获取接入命令失败')
+      message.error(e.message || t('installCmd.loadFailed'))
     } finally {
       loading.value = false
     }
@@ -34,7 +36,7 @@ watch(
 
 async function copy(text: string) {
   const ok = await copyText(text)
-  if (ok) message.success('命令已复制')
+  if (ok) message.success(t('installCmd.copied'))
 }
 
 function downloadScript(item: PlatformInstallCmd) {
@@ -58,7 +60,7 @@ function downloadScript(item: PlatformInstallCmd) {
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
-  message.success(`已下载启动脚本：${name}`)
+  message.success(t('installCmd.downloaded', { name }))
 }
 </script>
 
@@ -66,14 +68,14 @@ function downloadScript(item: PlatformInstallCmd) {
   <NModal
     :show="show"
     preset="card"
-    :title="`节点接入命令 - ${node?.name || ''}`"
+    :title="t('installCmd.title', { name: node?.name || '' })"
     style="width: 720px; max-width: 94vw"
     @update:show="emit('update:show', $event)"
   >
     <NSpin :show="loading">
       <NSpace v-if="cmds" vertical :size="12">
         <NAlert type="info" :show-icon="true">
-          请先将对应平台的 <strong>easy-devops-agent</strong> 单文件拷贝到目标内网机器（仅约 6~8 MB，零依赖）。如需修改中控内网 IP，请前往「系统设置 → 中控内网地址」。
+          {{ t('installCmd.alertBefore') }}<strong>easy-devops-agent</strong>{{ t('installCmd.alertAfter') }}
         </NAlert>
 
         <NTabs type="segment" animated>
@@ -81,10 +83,10 @@ function downloadScript(item: PlatformInstallCmd) {
             <NSpace vertical :size="12">
               <div>
                 <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-                  <NText strong>前台临时运行</NText>
+                  <NText strong>{{ t('installCmd.foreground') }}</NText>
                   <NButton size="tiny" secondary @click="copy(cmds.linux.run)">
                     <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-                    复制
+                    {{ t('common.copy') }}
                   </NButton>
                 </NSpace>
                 <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">
@@ -93,10 +95,10 @@ function downloadScript(item: PlatformInstallCmd) {
               </div>
               <div>
                 <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-                  <NText strong>注册为 systemd 开机自启服务</NText>
+                  <NText strong>{{ t('installCmd.systemd') }}</NText>
                   <NButton size="tiny" secondary @click="copy(cmds.linux.service)">
                     <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-                    复制
+                    {{ t('common.copy') }}
                   </NButton>
                 </NSpace>
                 <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">
@@ -106,7 +108,7 @@ function downloadScript(item: PlatformInstallCmd) {
               <NSpace justify="end">
                 <NButton size="small" type="primary" secondary @click="downloadScript(cmds.linux)">
                   <template #icon><NIcon :size="14"><Download /></NIcon></template>
-                  下载启动脚本 ({{ cmds.linux.filename }})
+                  {{ t('installCmd.downloadScript', { name: cmds.linux.filename }) }}
                 </NButton>
               </NSpace>
             </NSpace>
@@ -116,10 +118,10 @@ function downloadScript(item: PlatformInstallCmd) {
             <NSpace vertical :size="12">
               <div>
                 <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-                  <NText strong>前台临时运行</NText>
+                  <NText strong>{{ t('installCmd.foreground') }}</NText>
                   <NButton size="tiny" secondary @click="copy(cmds.darwin.run)">
                     <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-                    复制
+                    {{ t('common.copy') }}
                   </NButton>
                 </NSpace>
                 <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">
@@ -128,10 +130,10 @@ function downloadScript(item: PlatformInstallCmd) {
               </div>
               <div>
                 <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-                  <NText strong>注册为 LaunchAgent 开机自启</NText>
+                  <NText strong>{{ t('installCmd.launchAgent') }}</NText>
                   <NButton size="tiny" secondary @click="copy(cmds.darwin.service)">
                     <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-                    复制
+                    {{ t('common.copy') }}
                   </NButton>
                 </NSpace>
                 <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">
@@ -141,7 +143,7 @@ function downloadScript(item: PlatformInstallCmd) {
               <NSpace justify="end">
                 <NButton size="small" type="primary" secondary @click="downloadScript(cmds.darwin)">
                   <template #icon><NIcon :size="14"><Download /></NIcon></template>
-                  下载启动脚本 ({{ cmds.darwin.filename }})
+                  {{ t('installCmd.downloadScript', { name: cmds.darwin.filename }) }}
                 </NButton>
               </NSpace>
             </NSpace>
@@ -151,10 +153,10 @@ function downloadScript(item: PlatformInstallCmd) {
             <NSpace vertical :size="12">
               <div>
                 <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-                  <NText strong>前台临时运行</NText>
+                  <NText strong>{{ t('installCmd.foreground') }}</NText>
                   <NButton size="tiny" secondary @click="copy(cmds.windows_ps.run)">
                     <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-                    复制
+                    {{ t('common.copy') }}
                   </NButton>
                 </NSpace>
                 <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">
@@ -163,10 +165,10 @@ function downloadScript(item: PlatformInstallCmd) {
               </div>
               <div>
                 <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-                  <NText strong>注册为开机自启任务 (管理员运行)</NText>
+                  <NText strong>{{ t('installCmd.winPsService') }}</NText>
                   <NButton size="tiny" secondary @click="copy(cmds.windows_ps.service)">
                     <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-                    复制
+                    {{ t('common.copy') }}
                   </NButton>
                 </NSpace>
                 <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">
@@ -176,7 +178,7 @@ function downloadScript(item: PlatformInstallCmd) {
               <NSpace justify="end">
                 <NButton size="small" type="primary" secondary @click="downloadScript(cmds.windows_ps)">
                   <template #icon><NIcon :size="14"><Download /></NIcon></template>
-                  下载 PowerShell 启动脚本 ({{ cmds.windows_ps.filename }})
+                  {{ t('installCmd.downloadPsScript', { name: cmds.windows_ps.filename }) }}
                 </NButton>
               </NSpace>
             </NSpace>
@@ -186,10 +188,10 @@ function downloadScript(item: PlatformInstallCmd) {
             <NSpace vertical :size="12">
               <div>
                 <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-                  <NText strong>前台临时运行</NText>
+                  <NText strong>{{ t('installCmd.foreground') }}</NText>
                   <NButton size="tiny" secondary @click="copy(cmds.windows_cmd.run)">
                     <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-                    复制
+                    {{ t('common.copy') }}
                   </NButton>
                 </NSpace>
                 <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">
@@ -198,10 +200,10 @@ function downloadScript(item: PlatformInstallCmd) {
               </div>
               <div>
                 <NSpace justify="space-between" align="center" style="margin-bottom: 6px">
-                  <NText strong>注册为开机自启任务 (管理员 CMD)</NText>
+                  <NText strong>{{ t('installCmd.winCmdService') }}</NText>
                   <NButton size="tiny" secondary @click="copy(cmds.windows_cmd.service)">
                     <template #icon><NIcon :size="12"><Copy /></NIcon></template>
-                    复制
+                    {{ t('common.copy') }}
                   </NButton>
                 </NSpace>
                 <div class="p-3 rounded-lg bg-slate-900 text-slate-100 overflow-x-auto">
@@ -211,7 +213,7 @@ function downloadScript(item: PlatformInstallCmd) {
               <NSpace justify="end">
                 <NButton size="small" type="primary" secondary @click="downloadScript(cmds.windows_cmd)">
                   <template #icon><NIcon :size="14"><Download /></NIcon></template>
-                  下载双击启动脚本 ({{ cmds.windows_cmd.filename }})
+                  {{ t('installCmd.downloadBatScript', { name: cmds.windows_cmd.filename }) }}
                 </NButton>
               </NSpace>
             </NSpace>

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { NAlert, NButton, NCard, NInput, NSpace, NTabPane, NTabs, NTag, NText } from 'naive-ui'
+import { useI18n } from '../i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   scriptDefault: string
@@ -75,16 +78,16 @@ function handleTabKey(
 </script>
 
 <template>
-  <NCard size="small" :bordered="true" title="跨平台部署脚本">
+  <NCard size="small" :bordered="true" :title="t('scriptEditor.title')">
     <template #header-extra>
       <NText depth="3" style="font-size: 12px">
-        优先匹配目标系统专属脚本，留空时回退至默认脚本
+        {{ t('scriptEditor.hint') }}
       </NText>
     </template>
 
     <NSpace vertical :size="10">
       <NSpace align="center" :size="6" wrap>
-        <NText depth="3" style="font-size: 12px">点击插入变量：</NText>
+        <NText depth="3" style="font-size: 12px">{{ t('scriptEditor.insertVar') }}</NText>
         <NTag
           v-for="k in paramKeys || []"
           :key="k"
@@ -126,13 +129,13 @@ function handleTabKey(
       </NSpace>
 
       <NTabs v-model:value="activeTab" type="segment" animated>
-        <NTabPane name="default" tab="默认通用">
+        <NTabPane name="default" :tab="t('scriptEditor.tabDefault')">
           <NInput
             type="textarea"
             :value="scriptDefault"
             :autosize="{ minRows: 10, maxRows: 24 }"
             class="mono-font"
-            placeholder="#!/bin/sh&#10;set -e&#10;echo &quot;正在部署 $EASY_JOB_NAME 到 $EASY_NODE_NAME ...&quot;"
+            :placeholder="t('scriptEditor.placeholderDefault')"
             @update:value="emit('update:scriptDefault', $event)"
             @keydown="(e: KeyboardEvent) => handleTabKey(e, scriptDefault, 'update:scriptDefault')"
           />
@@ -144,7 +147,7 @@ function handleTabKey(
             :value="scriptLinux"
             :autosize="{ minRows: 10, maxRows: 24 }"
             class="mono-font"
-            placeholder="#!/bin/sh&#10;set -e&#10;# 留空则使用“默认通用”脚本&#10;# curl -fsSL &quot;$EASY_ARTIFACT_BASE_URL/app.tar.gz&quot; -o /tmp/app.tar.gz"
+            :placeholder="t('scriptEditor.placeholderLinux')"
             @update:value="emit('update:scriptLinux', $event)"
             @keydown="(e: KeyboardEvent) => handleTabKey(e, scriptLinux, 'update:scriptLinux')"
           />
@@ -156,7 +159,7 @@ function handleTabKey(
             :value="scriptDarwin"
             :autosize="{ minRows: 10, maxRows: 24 }"
             class="mono-font"
-            placeholder="#!/bin/sh&#10;set -e&#10;# 留空则使用“默认通用”脚本"
+            :placeholder="t('scriptEditor.placeholderDarwin')"
             @update:value="emit('update:scriptDarwin', $event)"
             @keydown="(e: KeyboardEvent) => handleTabKey(e, scriptDarwin, 'update:scriptDarwin')"
           />
@@ -164,14 +167,14 @@ function handleTabKey(
 
         <NTabPane name="windows" tab="Windows (cmd/powershell)">
           <NAlert type="info" :show-icon="true" style="margin-bottom: 8px">
-            Windows 下会自动按节点默认 Shell 执行（CMD 自动转 CRLF + UTF-8 防乱码，PowerShell 自动设置输出编码为 UTF-8）。
+            {{ t('scriptEditor.windowsAlert') }}
           </NAlert>
           <NInput
             type="textarea"
             :value="scriptWindows"
             :autosize="{ minRows: 10, maxRows: 24 }"
             class="mono-font"
-            placeholder="echo Deploying %EASY_JOB_NAME% on %EASY_NODE_NAME%&#10;REM PowerShell 示例: Invoke-WebRequest &quot;$env:EASY_ARTIFACT_BASE_URL/app.zip&quot; -OutFile app.zip"
+            :placeholder="t('scriptEditor.placeholderWindows')"
             @update:value="emit('update:scriptWindows', $event)"
             @keydown="(e: KeyboardEvent) => handleTabKey(e, scriptWindows, 'update:scriptWindows')"
           />

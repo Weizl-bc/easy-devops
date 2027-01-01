@@ -19,10 +19,12 @@ import { api } from '../api'
 import InstallCmdModal from '../components/InstallCmdModal.vue'
 import NodeFormModal from '../components/NodeFormModal.vue'
 import StatusTag from '../components/StatusTag.vue'
+import { useI18n } from '../i18n'
 import type { Node } from '../types'
 import { formatRelative, modeLabel, osLabel } from '../utils/format'
 
 const message = useMessage()
+const { t } = useI18n()
 const loading = ref(false)
 const nodes = ref<Node[]>([])
 const keyword = ref('')
@@ -33,18 +35,18 @@ const showInstall = ref(false)
 const installNode = ref<Node | null>(null)
 let timer: number | null = null
 
-const modeOptions = [
-  { label: '本机中控', value: 'local' },
-  { label: 'Agent', value: 'agent' },
-  { label: 'SSH 免装', value: 'ssh' },
-]
+const modeOptions = computed(() => [
+  { label: t('format.mode.local'), value: 'local' },
+  { label: t('format.mode.agent'), value: 'agent' },
+  { label: t('format.mode.ssh'), value: 'ssh' },
+])
 
 async function load() {
   loading.value = true
   try {
     nodes.value = await api.get<Node[]>('/api/v1/nodes')
   } catch (e: any) {
-    message.error(e.message || '加载节点失败')
+    message.error(e.message || t('nodes.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -92,36 +94,36 @@ async function onTestSSH(n: Node) {
     const res = await api.post<{ ok: boolean; output?: string; error?: string }>(
       `/api/v1/nodes/${n.id}/test-ssh`,
     )
-    if (res.ok) message.success(`SSH 连接成功: ${res.output || 'OK'}`)
-    else message.error(`SSH 连接失败: ${res.error}`)
+    if (res.ok) message.success(t('nodes.sshOk', { output: res.output || 'OK' }))
+    else message.error(t('nodes.sshFail', { error: res.error || '' }))
   } catch (e: any) {
-    message.error(e.message || '测试失败')
+    message.error(e.message || t('common.testFailed'))
   }
 }
 
 async function onResetToken(n: Node) {
   try {
     await api.post(`/api/v1/nodes/${n.id}/reset-token`)
-    message.success('Agent Token 已重置，请更新目标机启动命令')
+    message.success(t('nodes.tokenReset'))
     load()
   } catch (e: any) {
-    message.error(e.message || '重置失败')
+    message.error(e.message || t('common.resetFailed'))
   }
 }
 
 async function onDelete(n: Node) {
   try {
     await api.del(`/api/v1/nodes/${n.id}`)
-    message.success('节点已删除')
+    message.success(t('nodes.deleted'))
     load()
   } catch (e: any) {
-    message.error(e.message || '删除失败')
+    message.error(e.message || t('common.deleteFailed'))
   }
 }
 
-const columns: DataTableColumns<Node> = [
+const columns = computed<DataTableColumns<Node>>(() => [
   {
-    title: '节点名称',
+    title: t('nodes.colName'),
     key: 'name',
     minWidth: 180,
     render: (row) =>
@@ -133,16 +135,16 @@ const columns: DataTableColumns<Node> = [
       ]),
   },
   {
-    title: '状态',
+    title: t('nodes.colStatus'),
     key: 'online',
     width: 100,
     render: (row) =>
       row.mode === 'ssh'
-        ? h(NTag, { size: 'small', bordered: false, type: 'info' }, { default: () => 'SSH 按需' })
+        ? h(NTag, { size: 'small', bordered: false, type: 'info' }, { default: () => t('nodes.sshOnDemand') })
         : h(StatusTag, { status: row.online ? 'online' : 'offline' }),
   },
   {
-    title: '模式',
+    title: t('nodes.colMode'),
     key: 'mode',
     width: 100,
     render: (row) =>
@@ -153,19 +155,19 @@ const columns: DataTableColumns<Node> = [
       ),
   },
   {
-    title: '系统 / 架构',
+    title: t('nodes.colOsArch'),
     key: 'os_type',
     width: 130,
     render: (row) => `${osLabel(row.os_type)}${row.arch ? ' / ' + row.arch : ''}`,
   },
   {
-    title: '主机 / 地址',
+    title: t('nodes.colHost'),
     key: 'host',
     minWidth: 140,
     render: (row) => (row.mode === 'ssh' ? `${row.ssh_user}@${row.ssh_host}:${row.ssh_port}` : row.hostname || '-'),
   },
   {
-    title: '标签分组',
+    title: t('nodes.colTags'),
     key: 'tags',
     minWidth: 150,
     render: (row) =>
@@ -175,19 +177,19 @@ const columns: DataTableColumns<Node> = [
         {
           default: () =>
             (row.tags || []).length
-              ? row.tags.map((t) => h(NTag, { size: 'tiny', bordered: false, type: 'primary' }, { default: () => t }))
+              ? row.tags.map((tg) => h(NTag, { size: 'tiny', bordered: false, type: 'primary' }, { default: () => tg }))
               : [h(NText, { depth: 3 }, { default: () => '-' })],
         },
       ),
   },
   {
-    title: '最近心跳',
+    title: t('nodes.colHeartbeat'),
     key: 'last_heartbeat',
     width: 110,
-    render: (row) => (row.mode === 'local' ? '常驻本机' : row.mode === 'ssh' ? '-' : formatRelative(row.last_heartbeat)),
+    render: (row) => (row.mode === 'local' ? t('nodes.localResident') : row.mode === 'ssh' ? '-' : formatRelative(row.last_heartbeat)),
   },
   {
-    title: '操作',
+    title: t('common.actions'),
     key: 'actions',
     width: 260,
     render: (row) =>
@@ -200,20 +202,20 @@ const columns: DataTableColumns<Node> = [
               ? h(
                   NButton,
                   { size: 'tiny', type: 'primary', secondary: true, onClick: () => openInstall(row) },
-                  { icon: () => h(NIcon, { size: 12 }, { default: () => h(Terminal) }), default: () => '接入命令' },
+                  { icon: () => h(NIcon, { size: 12 }, { default: () => h(Terminal) }), default: () => t('nodes.installCmd') },
                 )
               : null,
             row.mode === 'ssh'
               ? h(
                   NButton,
                   { size: 'tiny', secondary: true, onClick: () => onTestSSH(row) },
-                  { icon: () => h(NIcon, { size: 12 }, { default: () => h(Wifi) }), default: () => '测试' },
+                  { icon: () => h(NIcon, { size: 12 }, { default: () => h(Wifi) }), default: () => t('common.test') },
                 )
               : null,
             h(
               NButton,
               { size: 'tiny', quaternary: true, onClick: () => openEdit(row) },
-              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Pencil) }), default: () => '编辑' },
+              { icon: () => h(NIcon, { size: 12 }, { default: () => h(Pencil) }), default: () => t('common.edit') },
             ),
             row.mode === 'agent'
               ? h(
@@ -226,7 +228,7 @@ const columns: DataTableColumns<Node> = [
                         { size: 'tiny', quaternary: true, type: 'warning' },
                         { icon: () => h(NIcon, { size: 12 }, { default: () => h(KeyRound) }) },
                       ),
-                    default: () => '重置后原 Agent 将无法连接，确定重置 Token？',
+                    default: () => t('nodes.resetTokenConfirm'),
                   },
                 )
               : null,
@@ -241,7 +243,7 @@ const columns: DataTableColumns<Node> = [
                         { size: 'tiny', quaternary: true, type: 'error' },
                         { icon: () => h(NIcon, { size: 12 }, { default: () => h(Trash2) }) },
                       ),
-                    default: () => `确定删除节点「${row.name}」？`,
+                    default: () => t('nodes.deleteConfirm', { name: row.name }),
                   },
                 )
               : null,
@@ -249,7 +251,7 @@ const columns: DataTableColumns<Node> = [
         },
       ),
   },
-]
+])
 </script>
 
 <template>
@@ -260,13 +262,13 @@ const columns: DataTableColumns<Node> = [
           <NInput
             v-model:value="keyword"
             clearable
-            placeholder="搜索节点名、主机或标签..."
+            :placeholder="t('nodes.searchPlaceholder')"
             style="width: 240px"
           />
           <NSelect
             v-model:value="modeFilter"
             clearable
-            placeholder="筛选接入模式"
+            :placeholder="t('nodes.filterMode')"
             :options="modeOptions"
             style="width: 150px"
           />
@@ -274,11 +276,11 @@ const columns: DataTableColumns<Node> = [
         <NSpace :size="8">
           <NButton secondary :loading="loading" @click="load">
             <template #icon><NIcon :size="14"><RefreshCw /></NIcon></template>
-            刷新
+            {{ t('common.refresh') }}
           </NButton>
           <NButton type="primary" @click="openAdd">
             <template #icon><NIcon :size="14"><Plus /></NIcon></template>
-            新增节点
+            {{ t('nodes.addNode') }}
           </NButton>
         </NSpace>
       </NSpace>
